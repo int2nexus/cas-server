@@ -18,6 +18,22 @@ h2{border-bottom:1px solid #d0d7de;padding-bottom:4px;margin-top:2em}
 </code></pre>
 <p><code>scripts/publish_sdk.py</code> 는 <code>sdk/pyproject.toml</code> 의 버전과 같은 <code>## &lt;버전&gt;</code> 절이 이 파일에 없으면
 빌드하지 않고 멈춥니다. 최신 버전이 위로 오게 적습니다.</p>
+<h2>0.1.33</h2>
+<ul>
+<li><strong>nexus 가 낸 <code>503 db_busy</code>(DB 커넥션 풀 고갈)는 다시 보냅니다.</strong> 다시 보내도 결과가 같은 요청(조회·explorer 등)만 <code>retry_timeout</code> 안에서, 응답의 <code>Retry-After</code> 보다 일찍 오지 않게 기다립니다. <code>Retry-After</code> 가 남은 예산보다 길면 기다리지 않고 503 을 그대로 돌려줍니다. <code>read_timed_out</code> 과 그 밖의 nexus 503 은 전과 같이 다시 보내지 않습니다. <code>db_busy</code> 는 nexus-server <code>0.1.42</code> 부터 나옵니다.</li>
+<li><strong><code>429 read_busy</code>(서버의 무거운 읽기 자리가 참)는 횟수(8 회) 대신 시간 예산 600 초로 기다립니다.</strong> 간격은 <code>Retry-After</code>(없으면 5 초, 위로 25 % 까지 지터)를 따르고 예산을 넘기면 429 가 그대로 올라갑니다. code 가 없는 다른 429 는 전과 같이 8 회까지입니다. <code>read_busy</code> 는 nexus-server <code>0.1.42</code> 부터 나옵니다.</li>
+<li><strong>값 목록(<code>facet_values</code>)·<code>histogram</code>·버전 비교(<code>diff</code>) GET 도 응답을 기다리다 난 시한 초과와 nexus 가 내지 않은 504 뒤에 다시 보내지 않습니다.</strong> explorer 와 같은 무거운 읽기 규칙입니다 — 서버에서 같은 탐색이 아직 돌고 있을 수 있어 다시 보내면 무거운 읽기 자리를 둘 쥡니다. 연결 단계 실패·502·503·본문을 받던 도중의 시한 초과는 전과 같이 다시 보냅니다.</li>
+<li><strong>nexus-server <code>0.1.28</code> 이하를 위한 호환 동작을 걷었습니다</strong>(이 SDK 의 최소 서버는 전과 같이 <code>0.1.29</code> 입니다). 그 이상 서버에서는 동작이
+  바뀌지 않습니다.</li>
+<li><code>AnnotatedSample.save()</code> 는 서버가 부분 저장(PATCH)을 모를 때(본문 없는 <code>405</code>) 통째 교체(PUT)로 내려가지 않고
+    「nexus-server <code>0.1.29</code> 이상이 필요합니다」 <code>NexusError</code> 로 끝납니다.</li>
+<li><code>ds.set_values()</code> 는 일괄 경로가 없는 서버(본문 없는 <code>404</code>·<code>405</code>)에서 샘플마다 PATCH 로 내려가지 않고 같은 <code>NexusError</code> 로 끝납니다
+    (<code>applied</code> · <code>failed_sample_id</code> 는 그대로 붙습니다).</li>
+<li><code>ds.count_values()</code> 는 <code>0.1.23</code> 이하 파드를 짐작해 문구를 바꾸던 판정을 하지 않습니다 — 상한 초과 경고는 100,000, 못 셌을 때의 오류는
+    50 초 한도로만 말합니다.</li>
+<li><code>values()</code> · <code>shuffle()</code> 등의 projection 순회는 행 전체가 온 짧은 페이지를 끝으로 보던 <code>0.1.25</code> 이하 규칙을 쓰지 않습니다 — 서버의
+    마지막 페이지 표시(<code>X-Nexus-Page-End</code>)나 빈 페이지에서 끝납니다.</li>
+</ul>
 <h2>0.1.32</h2>
 <ul>
 <li><strong>로그인이 <code>404</code> 이면 메시지가 <code>nexus_url</code> 을 확인하라고 알려 줍니다.</strong> <code>Login failed (404): &lt;본문&gt;</code> 뒤에 요청한 주소와

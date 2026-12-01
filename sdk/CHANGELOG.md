@@ -9,6 +9,22 @@ pip install --extra-index-url https://int2nexus.github.io/cas-server/sdk/simple/
 `scripts/publish_sdk.py` 는 `sdk/pyproject.toml` 의 버전과 같은 `## <버전>` 절이 이 파일에 없으면
 빌드하지 않고 멈춥니다. 최신 버전이 위로 오게 적습니다.
 
+## 0.1.33
+
+- **nexus 가 낸 `503 db_busy`(DB 커넥션 풀 고갈)는 다시 보냅니다.** 다시 보내도 결과가 같은 요청(조회·explorer 등)만 `retry_timeout` 안에서, 응답의 `Retry-After` 보다 일찍 오지 않게 기다립니다. `Retry-After` 가 남은 예산보다 길면 기다리지 않고 503 을 그대로 돌려줍니다. `read_timed_out` 과 그 밖의 nexus 503 은 전과 같이 다시 보내지 않습니다. `db_busy` 는 nexus-server `0.1.42` 부터 나옵니다.
+- **`429 read_busy`(서버의 무거운 읽기 자리가 참)는 횟수(8 회) 대신 시간 예산 600 초로 기다립니다.** 간격은 `Retry-After`(없으면 5 초, 위로 25 % 까지 지터)를 따르고 예산을 넘기면 429 가 그대로 올라갑니다. code 가 없는 다른 429 는 전과 같이 8 회까지입니다. `read_busy` 는 nexus-server `0.1.42` 부터 나옵니다.
+- **값 목록(`facet_values`)·`histogram`·버전 비교(`diff`) GET 도 응답을 기다리다 난 시한 초과와 nexus 가 내지 않은 504 뒤에 다시 보내지 않습니다.** explorer 와 같은 무거운 읽기 규칙입니다 — 서버에서 같은 탐색이 아직 돌고 있을 수 있어 다시 보내면 무거운 읽기 자리를 둘 쥡니다. 연결 단계 실패·502·503·본문을 받던 도중의 시한 초과는 전과 같이 다시 보냅니다.
+- **nexus-server `0.1.28` 이하를 위한 호환 동작을 걷었습니다**(이 SDK 의 최소 서버는 전과 같이 `0.1.29` 입니다). 그 이상 서버에서는 동작이
+  바뀌지 않습니다.
+  - `AnnotatedSample.save()` 는 서버가 부분 저장(PATCH)을 모를 때(본문 없는 `405`) 통째 교체(PUT)로 내려가지 않고
+    「nexus-server `0.1.29` 이상이 필요합니다」 `NexusError` 로 끝납니다.
+  - `ds.set_values()` 는 일괄 경로가 없는 서버(본문 없는 `404`·`405`)에서 샘플마다 PATCH 로 내려가지 않고 같은 `NexusError` 로 끝납니다
+    (`applied` · `failed_sample_id` 는 그대로 붙습니다).
+  - `ds.count_values()` 는 `0.1.23` 이하 파드를 짐작해 문구를 바꾸던 판정을 하지 않습니다 — 상한 초과 경고는 100,000, 못 셌을 때의 오류는
+    50 초 한도로만 말합니다.
+  - `values()` · `shuffle()` 등의 projection 순회는 행 전체가 온 짧은 페이지를 끝으로 보던 `0.1.25` 이하 규칙을 쓰지 않습니다 — 서버의
+    마지막 페이지 표시(`X-Nexus-Page-End`)나 빈 페이지에서 끝납니다.
+
 ## 0.1.32
 
 - **로그인이 `404` 이면 메시지가 `nexus_url` 을 확인하라고 알려 줍니다.** `Login failed (404): <본문>` 뒤에 요청한 주소와
