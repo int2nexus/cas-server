@@ -124,7 +124,7 @@ Dataset은 Sample과 Dataset Version을 포함하는 관리 범위이다. 접근
 Dataset Version은 특정 시점의 Dataset 상태를 나타내는 논리적 스냅샷이다.  
 Version에는 여러 Sample이 포함될 수 있으며, 하나의 Sample은 여러 Version에서 재사용될 수 있다.  
 Version은 Draft 상태에서 수정할 수 있으며, Seal되면 불변(Immutable)이 된다.  
-Version 이름은 API 경로에 그대로 쓰인다. Seal 스냅샷의 CAS key 는 이름이 아니라 바뀌지 않는 Dataset id·Version id 와 내용 해시로 만든다(서버 `0.1.24`+, [6.2](#62-shard-기반-저장)) — 이름은 Version 을 지운 뒤 같은 이름으로 다시 만들 수 있어, key 에 넣으면 서로 다른 Version 의 스냅샷이 같은 위치에 겹치기 때문이다. `0.1.23` 이하가 Seal 한 Version 의 스냅샷은 이름 기반 key(`manifests/{dataset_id}/{version}.json` 등 — 2026-07-22 이전 Seal 은 `dataset_id` 자리가 Dataset 이름 — Version 이름의 `/`는 `_`로 바뀐다)에 그대로 남는다. Version 이름 규칙은 그 key 에 맞춘 그대로 유지한다 — key가 될 수 없는 이름(`%`·백슬래시·제어문자, 지나치게 긴 이름)과 URL로 가리킬 수 없는 이름(빈 이름·공백뿐인 이름·`.`·`..`)은 만들 때 거부하고, 같은 Dataset 안에서 `/`와 `_`만 다른 두 이름(`a/b`와 `a_b`)은 공존시키지 않으며, 이미 겹친 쌍이 있으면 한쪽이 Sealed일 때 다른 쪽의 Seal을 거부한다(409 `seal_key_collision`).  
+Version 이름은 API 경로에 그대로 쓰인다. Seal 스냅샷의 CAS key 는 이름이 아니라 바뀌지 않는 Dataset id·Version id 와 내용 해시로 만든다(서버 `0.1.24`+, [6.2](#62-shard-기반-저장)) — 이름은 Version 을 지운 뒤 같은 이름으로 다시 만들 수 있어, key 에 넣으면 서로 다른 Version 의 스냅샷이 같은 위치에 겹치기 때문이다. `0.1.23` 이하가 Seal 한 Version 의 스냅샷은 이름 기반 key(`manifests/{dataset_id}/{version}.json` 등 — 2026-07-22 이전 Seal 은 `dataset_id` 자리가 Dataset 이름 — Version 이름의 `/`는 `_`로 바뀐다)에 그대로 남는다. Version 이름 규칙은 그 key 에 맞춘 그대로 유지한다 — key가 될 수 없는 이름(`%`·백슬래시·제어문자, 지나치게 긴 이름)과 URL로 가리킬 수 없는 이름(빈 이름·공백뿐인 이름·`.`·`..`)은 만들 때 거부한다. 같은 Dataset 안에서 `/`와 `_`만 다른 두 이름(`a/b`와 `a_b`)은 공존할 수 있다(서버 `0.1.42`+) — 새로 Seal 하는 Version 의 key 는 Version id 를 담아 겹치지 않고, 이름 기반 key 는 `0.1.23` 이하가 Seal 한 Version 에만 남아 새 쌍과 섞이지 않는다. 그 전 판은 그런 쌍을 만들 때와 Seal 할 때 409(`seal_key_collision`)로 막았다.  
 Version의 생성과 상태 변화는 다음 장에서 자세히 설명한다.
 
 ### 3.4 Sample
@@ -253,7 +253,7 @@ Fork 시 부모 Version 의 버전 행·표식·사본 가운데 자식에 링�
 
 운영자가 실행하는 서브커맨드 `nexus-server ops-indexes`(서버 `0.1.38`+, 기본 점검, 차트 README 「운영 인덱스(ops-indexes)」)는 큰 표의 인덱스 둘을 `CREATE INDEX CONCURRENTLY` 로 만든다 — 아래 포함 인덱스와, Version id 로만 고르는 annotation 문장(Fork 의 복제, Version 삭제, Explorer 의 인스턴스 필터를 미리 해소하는 경우)이 표 크기가 아니라 그 Version 의 행 수에 비례하게 하는 `instances (dataset_version_id, sample_id) WHERE dataset_version_id IS NOT NULL` 이다. 서버의 질의는 인덱스를 전제로 하지 않아 인덱스가 있든 없든 결과는 같다.
 
-운영자가 실행하는 서브커맨드 `nexus-server deleted-sample-index`(서버 `0.1.33`+, 기본 점검, 차트 README 「샘플 삭제 확인 인덱스(deleted-sample-index)」, 같은 인덱스를 `ops-indexes` 도 만든다)는 포함 인덱스 `samples (sample_id) INCLUDE (is_deleted)` 를 `CREATE INDEX CONCURRENTLY` 로 만든다. 개수·목록 경로가 Sample 이 지워졌는지 보려고 `samples` 힙을 읽던 몫을 인덱스만 읽는 판정으로 바꾸는 것이고, 서버의 질의는 그대로라 인덱스가 있든 없든 결과는 같다.
+위 포함 인덱스 `samples (sample_id) INCLUDE (is_deleted)`(`ops-indexes --only deleted-sample`, 차트 README 「샘플 삭제 확인 인덱스(deleted-sample)」 — 종전 `deleted-sample-index` 서브커맨드는 서버 `0.1.42`+ 에 없다)는 개수·목록 경로가 Sample 이 지워졌는지 보려고 `samples` 힙을 읽던 몫을 인덱스만 읽는 판정으로 바꾼다. 서버의 질의는 그대로라 인덱스가 있든 없든 결과는 같다.
 
 ```
 Version A
@@ -753,7 +753,7 @@ API는 다음과 같은 원칙을 따른다.
 - 전면 인증  
 조회를 포함한 모든 엔드포인트가 인증을 요구한다. 예외는 회원 가입·로그인·비밀번호 재설정 링크의 확인·사용·프로브 두 경로·OpenAPI 문서와 Swagger UI 셸뿐이다(문서 경로는 설정으로 끌 수 있다). 데이터 변경 권한은 인증 위에 계정 역할(`admin`/`editor`/`viewer`)로 결정한다. 담당자(`owner_user_id`)는 담당자 이관을 빼면 인가에 관여하지 않는다 — 목록 필터와 인수 대기 관리에 쓰이는 값이다.
 - 일관된 오류 모델  
-HTTP 상태 코드와 함께 구체적인 오류 정보를 제공한다. 같은 상태 코드에 뜻이 여럿인 경우는 본문에 기계가 읽는 `code` 를 함께 싣는다(`{"error": ..., "code": ...}` — 예: Seal 의 `already_sealed`·`seal_key_collision`·`seal_busy`·`seal_in_progress`(`seal_busy` 는 `0.1.32` 까지, `seal_in_progress` 는 그 뒤로 드문 경합에만), 버전 작업의 `version_preparing`·`job_not_cancellable`·`job_cancelled`, 링크의 `from_version_required`(`needs_origin` 을 함께 싣는다)·링크 해제의 `samples_in_open_session`, 일괄 meta 쓰기의 `meta_write_rejected`·에셋 붙이기의 `asset_write_rejected`(둘 다 거절 목록 `rejected` 를 함께 싣는다), Draft 대량 읽기 거절의 `draft_bulk_read_disabled`, 세션 계획의 `plan_too_large`, 같은 세션 회수 겹침의 `import_in_progress`, 비밀번호 재설정 링크 실패의 `reset_link_invalid`). `code` 가 없는 오류는 필드를 싣지 않는다.
+HTTP 상태 코드와 함께 구체적인 오류 정보를 제공한다. 같은 상태 코드에 뜻이 여럿인 경우는 본문에 기계가 읽는 `code` 를 함께 싣는다(`{"error": ..., "code": ...}` — 예: Seal 의 `already_sealed`·`seal_key_collision`·`seal_busy`·`seal_in_progress`(`seal_key_collision` 은 `0.1.41` 까지, `seal_busy` 는 `0.1.32` 까지, `seal_in_progress` 는 그 뒤로 드문 경합에만), 무거운 읽기의 `read_busy`(429)·`read_timed_out`(503)과 DB 커넥션 풀 고갈의 `db_busy`(503, `0.1.42`+), 버전 작업의 `version_preparing`·`job_not_cancellable`·`job_cancelled`, 링크의 `from_version_required`(`needs_origin` 을 함께 싣는다)·링크 해제의 `samples_in_open_session`, 일괄 meta 쓰기의 `meta_write_rejected`·에셋 붙이기의 `asset_write_rejected`(둘 다 거절 목록 `rejected` 를 함께 싣는다), Draft 대량 읽기 거절의 `draft_bulk_read_disabled`, 세션 계획의 `plan_too_large`, 같은 세션 회수 겹침의 `import_in_progress`, 비밀번호 재설정 링크 실패의 `reset_link_invalid`). `code` 가 없는 오류는 필드를 싣지 않는다.
 - 서버 판 헤더  
 인증이 성공한 요청의 응답에는 서버 판 `X-Nexus-Version` 이 붙는다(서버 `0.1.29`+). 클라이언트가 응답한 서버의 판을 추정하지 않고 확정할 수 있게 하기 위해서이고, 인증 전에 끝난 응답(대부분의 401·인증 면제 경로)에는 판을 싣지 않는다.
 

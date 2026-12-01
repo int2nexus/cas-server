@@ -4,9 +4,9 @@ ML 학습 데이터 카탈로그 서버. cas-server 위에서 파일을 **Sample
 
 ## 문서
 
-- [아키텍처](https://github.com/int2nexus/cas-server/blob/nexus-server-0.3.35/charts/nexus-server/docs/architecture.md)
+- [아키텍처](https://github.com/int2nexus/cas-server/blob/nexus-server-0.3.36/charts/nexus-server/docs/architecture.md)
   — 도메인 모델, Version 생명주기, Annotation CoW, 스냅샷·Manifest 구조
-- [사용법](https://github.com/int2nexus/cas-server/blob/nexus-server-0.3.35/charts/nexus-server/docs/usage.md)
+- [사용법](https://github.com/int2nexus/cas-server/blob/nexus-server-0.3.36/charts/nexus-server/docs/usage.md)
   — 설치, Python SDK 연결, Dataset 적재·검색·seal 워크플로우, API 레퍼런스
 - [변경 이력](CHANGELOG.md)
   — 버전별 동작 변경·마이그레이션·설정 키. 각 항목은 해당 GitHub Release 본문과 동일하다
@@ -17,12 +17,13 @@ ML 학습 데이터 카탈로그 서버. cas-server 위에서 파일을 **Sample
   **지원 범위는 14 이상이고, 자동 시험이 도는 판은 18 하나다**. 하한 14 의 근거는 13 의
   커뮤니티 지원이 2025-11 에 끝났다는 것 하나이고, **하한인 14 는 시험한 판이 아니다.** 15·16·17 도
   시험하지 않는다. **부 버전은 고정하지 않는다** — 시험 DB 는 18 의 그때 최신 부 버전을 쓴다.
+- **PostgreSQL 에 직접 붙거나, 연결 startup parameter `options` 를 전달하는 풀러를 거친다.** 무거운 읽기 전용 풀의 문장 시한을 `options` 로 보낸다. `options` 를 거절하는 풀러면 기동이 실패하고(PgBouncer 는 추적하지 않는 startup parameter 를 거절하는 것이 기본이다), 버리는 풀러면 시한이 걸리지 않는다([무거운 읽기의 자리와 전용 풀](#무거운-읽기의-자리와-전용-풀)).
 - **클러스터 내 cas-server** — CAS(파일) 백엔드.
 - **시크릿 4키** (sealed-secret으로 주입): `NEXUS__DATABASE__URL`, `NEXUS__CAS__KEY_ID`, `NEXUS__CAS__SECRET`, `NEXUS__JWT__SECRET`.
   선택 키가 셋 더 있고, 쓰는 기능이 있을 때만 넣는다 — CVAT annotation 편집 세션의
   `NEXUS__CVAT__PASSWORD`, superuser의 `NEXUS__AUTH__SUPERUSER_PASSWORD`,
   지표의 `NEXUS__METRICS__TOKEN`(values 스위치가 없다 — 이 키가 곧 스위치다).
-  전체 목록은 [`examples/secret.example.yaml`](https://github.com/int2nexus/cas-server/blob/nexus-server-0.3.35/charts/nexus-server/examples/secret.example.yaml).
+  전체 목록은 [`examples/secret.example.yaml`](https://github.com/int2nexus/cas-server/blob/nexus-server-0.3.36/charts/nexus-server/examples/secret.example.yaml).
 - **CVAT은 선택** — 설정하지 않아도 서버는 정상 동작한다. 세션 생성·계획·결과 회수만 503이 되고 카탈로그·업로드·seal·조회는 영향이 없다.
 - **superuser도 선택** — 설정하지 않으면 관리자를 만들 부트스트랩 수단이 없다(`users.role = admin`은 백필하지 않는다). 다만 **CVAT과 달리 반쪽 설정은 조용히 꺼지지 않고 기동을 실패시킨다**(아래 참조).
 
@@ -56,7 +57,7 @@ kubectl create secret generic nexus-server -n <namespace> --dry-run=client -o ya
 kubectl apply -f sealed-nexus-server.yaml -n <namespace>
 ```
 
-평문 예시: [`examples/secret.example.yaml`](https://github.com/int2nexus/cas-server/blob/nexus-server-0.3.35/charts/nexus-server/examples/secret.example.yaml).
+평문 예시: [`examples/secret.example.yaml`](https://github.com/int2nexus/cas-server/blob/nexus-server-0.3.36/charts/nexus-server/examples/secret.example.yaml).
 Secret 이름은 `secret.existingSecret`(비우면 릴리즈 fullname, 기본 `nexus-server`)과 일치해야 한다.
 
 - `NEXUS__JWT__SECRET`은 직접 생성하는 임의의 비밀 키(로그인 JWT HS256 서명용)  
@@ -86,11 +87,12 @@ helm upgrade nexus-server int2nexus/nexus-server -n <namespace> \
 | `server.port` | `8090` | 컨테이너 포트. **이 값 하나만 바꾼다** — 프로브와 `service.targetPort`는 숫자가 아니라 컨테이너 포트 이름 `http`를 가리키므로 따라온다. 숫자를 함께 박으면 오히려 어긋난다(아래 참조) |
 | `cas.baseUrl` | `http://cas-server:80` | CAS(cas-server) 주소 |
 | `cas.region` / `cas.defaultBucket` | `cas-default` / `data` | CAS region·기본 버킷 이름. 서버는 이 이름 뒤에 `-manifests`를 붙인 버킷에 seal 스냅샷을 저장한다(이 이름 자체에는 저장하지 않는다). 붙인 이름이 **S3 규칙**(소문자·숫자·`-`·`.`, 3~63자)을 따라야 하므로 이 값은 53자 이하 |
-| `database.maxConnections` | `16` | 워크로드 풀 상한. 적재가 쓸 수 있는 자리는 **이 값 - 4**(조회·관리·seal 몫)이고, readiness 전용 커넥션이 이 풀 **밖에** 하나 더 붙는다(Postgres 쪽 계산은 replica당 이 값 + 1). `ingest.batchItemConcurrency`와의 불변식은 [`values.yaml`](values.yaml) 주석 |
+| `database.maxConnections` | `16` | 워크로드 풀 상한. 적재가 쓸 수 있는 자리는 **이 값 - 4**(조회·관리·seal 몫)이다. 무거운 읽기도 같은 수(이 값 - 4)의 자리를 갖고 이 풀 **밖의** 전용 풀을 쓰며, readiness 전용 커넥션도 밖에 하나 붙는다 — Postgres 쪽 계산은 replica당 **2 × 이 값 + 4**(기본 36, 아래 [무거운 읽기의 자리와 전용 풀](#무거운-읽기의-자리와-전용-풀)). `ingest.batchItemConcurrency`와의 불변식은 [`values.yaml`](values.yaml) 주석 |
 | `seal.maxConcurrent` | `""` | 이 파드에서 동시에 도는 버전 작업(seal 과 `fork_from` 새 버전 만들기가 함께 쓰는 자리)의 상한(비우면 이미지 기본 `1`). 자리가 없으면 요청은 **`202`** 로 [버전 작업 줄](#버전-작업-줄seal새-버전-만들기)에 서고 자리가 나는 대로 어느 파드든 돌린다. `0` 이면 기동이 실패한다. 메모리 지침(`resources`)은 작업 하나 기준이라 올리면 `limits.memory` 도 그 배수만큼 올린다. seal 하나는 풀에서 끝까지 둘(잠금 1 + 작업 1), 새 버전 만들기 하나는 하나를 쥐고(임대 갱신·진행 기록·seal 의 메인 manifest 기록으로 잠깐 셋을 더 꺼내고 파드 일꾼이 하나를 쓴다), 파드마다 따로 도는 스키마 재계산이 도는 동안 하나를 더 쓴다. 그 몫이 예약 4(고정)에서 나오므로 seal 둘이면 적재 포화 때 조회·관리 몫이 남지 않는다(작업마다 둘에 재계산 하나를 더해 4 이상, 곧 상한 2 이상이면 기동 로그에 경고) — `database.maxConnections` 를 올려도 예약은 늘지 않는다. 상한 2 이상에서 `database.maxConnections` 가 상한 × 3 보다 작으면 seal 들이 메인 manifest 기록용 커넥션을 서로 기다리다 실패할 수 있어 기동 로그에 그 경고도 남는다([seal 의 DB·cas 조건](#seal-의-dbcas-조건)) |
 | `seal.maxAttempts` | `""` | 버전 작업 하나를 시작하는 횟수의 상한(비우면 이미지 기본 `3`). 파드가 죽거나 OOMKill 돼 끊긴 작업은 임대가 끝난 뒤 처음부터 다시 시작하고, 시작이 이 값에 이르고 또 끊기면 `failed` 로 끝난다(작업 `error` 에 시작 횟수와 상한). 레플리카 1 에서 메모리가 모자라 같은 작업이 파드를 거듭 죽이는 것을 `1` 로 막는다 — `1` 이면 파드 교체·노드 장애로 끊긴 작업도 다시 돌지 않는다. 종료 신호·잠금 실패로 줄에 돌린 작업은 세지 않는다. `1`~`3` 만 받고 그 밖(`0` 포함)이면 기동이 실패한다 |
 | `ingest.admissionWaitMs` | `""` | 적재가 자리를 기다리는 상한(ms). 넘기면 대기가 아니라 **`429` + `Retry-After: 1`**. 비우면 서버 기본 3000. `0`이면 기다리지 않는다(자리가 비어 있으면 통과, 없으면 그 자리에서 `429`) |
 | `explorer.draftBulkReadEnabled` | `true` | `false` 면 SDK 가 표시 헤더 `X-Nexus-Bulk-Read: 1` 을 붙인 draft 버전의 explorer 대량 읽기(draft `to_df`·`iter_samples`·`samples()`(기본 `include_annotations=True`)·`shuffle`·`sort_by`·`fingerprint`)를 **`403`**(`code: draft_bulk_read_disabled`)으로 거절한다. 웹 화면·표시 없는 클라이언트·sealed 읽기는 영향이 없다 — 협조하는 클라이언트용 운영 장치이지 보안 경계가 아니다. 서버 전체에 하나이고 파드를 다시 띄워야 반영된다. 켜 둔 채로도 표시가 붙은 draft 읽기는 요청 로그에 `bulk_read=draft`·`dataset_id`·`version`·`rows` 로 남는다. 적용 값은 `GET /api/v1/admin/config-effective` 의 `explorer.draft_bulk_read_enabled` |
+| `explorer.heavyReadStatementTimeoutSecs` | `""` | 무거운 읽기의 서버 문장 시한(초, 비우면 이미지 기본 `290`, `30`~`86400` 밖이면 기동 실패). **앞단 프록시의 읽기 시한보다 조금 짧게 잡고, 앞단을 바꾸면 함께 바꾼다.** 넘기면 `503`(`code` `read_timed_out`). DB 연결 조건은 [무거운 읽기의 자리와 전용 풀](#무거운-읽기의-자리와-전용-풀) |
 | `strategy` | `{}` | Deployment 교체 방식. 비우면 쿠버네티스 기본 RollingUpdate. 옛 파드와 함께 돌 수 없는 판은 `--set strategy.type=Recreate` 로 교체한다(그 판의 CHANGELOG 에 적는다) — 옛 파드를 모두 내린 뒤 새 파드를 띄우므로 그동안 서비스가 끊긴다. Recreate 로 바꿀 때는 업그레이드 **전에** `kubectl -n <ns> patch deploy <fullname> --type=json -p '[{"op":"replace","path":"/spec/strategy/type","value":"Recreate"},{"op":"remove","path":"/spec/strategy/rollingUpdate"}]'` 로 Deployment 를 먼저 바꾸고(strategy 만 바뀌어 파드는 다시 뜨지 않는다, `remove` 만 보내면 API 서버가 기본값을 다시 채워 효과가 없다) `kubectl -n <ns> get deploy <fullname> -o jsonpath='{.spec.strategy}'` 로 확인한 뒤 같은 값으로 올린다. 차트도 Recreate 면 `rollingUpdate: null` 을 함께 렌더해 helm 3 은 patch 없이도 통과하지만, **helm 4(server-side apply)는 `spec.strategy.rollingUpdate: Forbidden` 으로 거부하므로 patch 가 필수다**(kind 에서 helm 3·4 로 확인). **`--reuse-values` 로 올리면 직전 릴리스 values 가 렌더되어 이미지가 옛 태그로 남고 파드가 다시 뜨지도 않는데 `helm history` 는 새 차트로 업그레이드 완료로 보인다**(helm 3·4 확인) — 쓰지 않거나 `--set image.tag=<새 태그>` 를 함께 주고, `--reset-then-reuse-values` 는 새 차트 기본값을 쓴다. RollingUpdate 로 되돌릴 때 helm 4 는 patch 가 `strategy.type` 을 소유해 values 에서 지우기만 하면 Recreate 가 남고 `--set strategy.type=RollingUpdate` 는 field manager 충돌로 거부된다 — `--force-conflicts --set strategy.type=RollingUpdate` 로 올리거나 `kubectl -n <ns> patch deploy <fullname> --type=merge -p '{"spec":{"strategy":{"type":"RollingUpdate"}}}'` 로 먼저 되돌린다 |
 | `secret.existingSecret` | `""` | 비밀 Secret 이름(비우면 fullname) |
 | `service.type` / `service.nodePort` | `NodePort` / `30090` | 서비스 노출 |
@@ -175,13 +177,13 @@ requests.post(f"{base}/api/v1/admin/datasets/transfer-owner",
 - **임시 비밀번호는 응답에 한 번만 실려 온다.** 서버 어디에도 저장되지 않으니 그 자리에서 전달하고, 받은 사람은 곧바로 `client.change_password(...)`로 바꾼다. 재설정해도 그 사람의 기존 토큰은 만료(`jwt.ttlHours`)까지 유효하다 — "잊어버림"을 푸는 도구지 "탈취 즉시 차단"이 아니다.
 - **재설정 링크는 임시 비밀번호 대신 쓰는 일회용 토큰이다.** 발급은 본문 `{"email", "expires_in_hours"}`(1~72, 필수)이고 `201` 응답에 `token` 평문이 한 번만 실린다. 사용자는 인증 없이 `POST /api/v1/auth/password-reset/inspect`(`{token}` → 이메일·만료 확인)와 `POST /api/v1/auth/password-reset/complete`(`{token, new_password}` → `204`, 로그인은 따로 한다)를 부른다. 판정 실패(없음·이미 씀·만료·대상 부적격)는 모두 `400` `reset_link_invalid` 하나이고 사유는 요청 로그의 `reset_error` 에만 남는다. 새 비밀번호가 규칙에 맞지 않으면 `code` 없는 `400` 이고 링크는 소모되지 않는다. 사용자당 살아 있는 링크는 하나이며, 다시 발급하거나 임시 비밀번호 재설정·본인 비밀번호 변경을 하면 이전 링크는 무효다. 링크를 사용자에게 전달하는 경로의 보안은 운영자 몫이다.
 - **계정 정지는 삭제가 아니다.** 이메일을 계속 점유하므로 그 주소로 재가입할 수 없고, `active: true`로 해제하면 그대로 돌아온다. 정지하면 로그인이 `403 forbidden`이 되고, **이미 발급된 토큰도 캐시 수명(`auth.revocationCacheTtlSecs`, 기본 5초) 안에 막힌다.**
-- **담당자 이전은 인가를 옮기지 않는다.** 이전 담당자도 계속 쓰고 지울 수 있다 — 역할이 `editor`이기 때문이다. 옮겨가는 것은 「다시 넘길 자격」 하나다. 담당자가 없는 dataset(`GET /datasets?unowned=true`)은 위험한 상태가 아니라 **인수 대기**이고, `editor` 이상이면 그대로 쓰고 지울 수 있다. 담당자가 있는 dataset을 넘기는 것은 담당자 본인이 한다([사용법 8.2](https://github.com/int2nexus/cas-server/blob/nexus-server-0.3.35/charts/nexus-server/docs/usage.md#82-담당자-이전)).
+- **담당자 이전은 인가를 옮기지 않는다.** 이전 담당자도 계속 쓰고 지울 수 있다 — 역할이 `editor`이기 때문이다. 옮겨가는 것은 「다시 넘길 자격」 하나다. 담당자가 없는 dataset(`GET /datasets?unowned=true`)은 위험한 상태가 아니라 **인수 대기**이고, `editor` 이상이면 그대로 쓰고 지울 수 있다. 담당자가 있는 dataset을 넘기는 것은 담당자 본인이 한다([사용법 8.2](https://github.com/int2nexus/cas-server/blob/nexus-server-0.3.36/charts/nexus-server/docs/usage.md#82-담당자-이전)).
 
 **로그인·가입·갱신·OIDC 교환의 `200` 응답은 모두 `{ token, user_id, email }`이다** — 로그인 화면이 실어 쓰는 토큰 필드는 `token`이다. 가입이 승인 대기(`auth.approvalRequired`)면 `202`이고 타입이 다르다.
 
 ### 로봇 계정 발급
 
-사람이 없는 워크로드(적재 잡·스케줄러·CI)용 계정이다. 쓰는 쪽은 [사용법 2.3](https://github.com/int2nexus/cas-server/blob/nexus-server-0.3.35/charts/nexus-server/docs/usage.md#23-로봇-토큰으로-연결)의 `nx.connect(robot_token=...)`로 붙는다.
+사람이 없는 워크로드(적재 잡·스케줄러·CI)용 계정이다. 쓰는 쪽은 [사용법 2.3](https://github.com/int2nexus/cas-server/blob/nexus-server-0.3.36/charts/nexus-server/docs/usage.md#23-로봇-토큰으로-연결)의 `nx.connect(robot_token=...)`로 붙는다.
 
 계정 생성(`POST /api/v1/admin/robots`, body `{"name": "...", "role": "editor", "display_name": "..."}`, `display_name`만 선택)의 이름은 소문자·숫자·하이픈 1~48자이고 하이픈으로 시작하거나 끝날 수 없다(`400`). **이름 검사가 `role` 검사보다 먼저 돈다** — 이름이 틀린 동안에는 `role` 오류를 볼 수 없다. 로봇의 `role`은 `editor`·`viewer`뿐이고 `admin`은 `400`이다 — `admin` 로봇의 장수명 토큰은 그대로 관리 평면 전권이 되기 때문이다. 경로의 `user_id`는 정수다(UUID를 넣으면 본문 검사 전에 `400`).
 
@@ -750,7 +752,7 @@ spec:
 
 | 키 | 인덱스 | 효과 |
 |---|---|---|
-| `deleted-sample` | `idx_samples_id_deleted ON samples (sample_id) INCLUDE (is_deleted)` | 아래 「샘플 삭제 확인 인덱스(deleted-sample-index)」와 같은 인덱스 |
+| `deleted-sample` | `idx_samples_id_deleted ON samples (sample_id) INCLUDE (is_deleted)` | 개수·목록 경로의 지운 샘플 판정을 `samples` 힙 대신 인덱스로 한다(아래 「샘플 삭제 확인 인덱스(deleted-sample)」) |
 | `instance-version` | `idx_instances_dataset_version ON instances (dataset_version_id, sample_id) WHERE dataset_version_id IS NOT NULL` | 버전 id 로만 고르는 문장 — fork 의 복제 후보 · 복제, 버전 삭제의 버전 행 DELETE 와 `instances` 외래키 검사, explorer 의 인스턴스 필터를 미리 해소하는 문장(3 초 안에 끝난 시도와 결과 전부를 보는 경로 — 매처를 샘플마다 탐침할 때는 이 문장을 쓰지 않는다) — 이 표 크기가 아니라 그 버전의 행 수에 비례한다 |
 
 **서버 문장은 인덱스를 전제로 하지 않는다** — 인덱스가 생기면 플래너가 그때부터 쓰고 파드를 다시 띄울 필요가 없다. 없는 DB 의 동작은 그대로다(느릴 뿐이다). `instances` 에는 `dataset_version_id` 가 앞 열인 인덱스가 없어, 위 문장들이 `(sample_id, dataset_version_id)` 인덱스 전체를 읽는다. 표가 클수록 fork 와 버전 삭제가 그만큼 느려지는 것이 이 인덱스가 필요한 신호다. 서버는 기동 때 인덱스마다 상태 한 줄을 남긴다(`삭제 확인 인덱스 상태` · `버전 인덱스 상태`, `state=…` — 값은 `absent` · `invalid` · `valid` · `building` · `mismatched`).
@@ -765,7 +767,7 @@ nexus-server ops-indexes --apply --only instance-version   # 하나만(여러 �
 
 **조건.**
 
-- **만드는 동안 그 DB 전체에서 vacuum 이 dead tuple 을 치우지 못한다** — 만들기가 스냅샷을 쥐어 xmin 지평선을 묶는다. 그래서 만들기와 INVALID 정리 단계는 `compact-instances` 의 잠금을 잡는다. `compact-instances --apply` 가 돌고 있으면 그 단계를 하지 않고(종료 2, `compaction_running`), 이 명령이 만드는 동안에는 `compact-instances --apply` 가 시작하지 않는다(종료 1). 이미 유효한 인덱스는 잠금 없이 끝난다. `deleted-sample-index` 와도 같은 잠금으로 서로 막는다(`lock_held`).
+- **만드는 동안 그 DB 전체에서 vacuum 이 dead tuple 을 치우지 못한다** — 만들기가 스냅샷을 쥐어 xmin 지평선을 묶는다. 그래서 만들기와 INVALID 정리 단계는 `compact-instances` 의 잠금을 잡는다. `compact-instances --apply` 가 돌고 있으면 그 단계를 하지 않고(종료 2, `compaction_running`), 이 명령이 만드는 동안에는 `compact-instances --apply` 가 시작하지 않는다(종료 1). 이미 유효한 인덱스는 잠금 없이 끝난다.
 - 앞선 트랜잭션이 끝나기를 기다리는 단계가 있다 — 주 서버의 긴 문장·REPEATABLE READ 트랜잭션(`pg_dump` 등)이 있으면 그 단계에서 선다. 점검 출력의 `oldest_xmin` 을 보고 시작한다. seal 의 메인 manifest 단계도 REPEATABLE READ 스냅샷을 쥔다(「seal 의 DB·cas 조건」).
 - **autovacuum 은 시작을 막지 않는다.** 대상 표의 표 잠금을 쥔 세션 가운데 autovacuum worker 는 빼고 센다. 만들기의 잠금 요청이 그 autovacuum 을 `deadlock_timeout` 뒤 취소하고(PostgreSQL 로그에 `canceling autovacuum task`, 그때까지의 진행은 버려진다), 그 autovacuum 은 만들기가 끝난 뒤 처음부터 다시 돈다. **wraparound 방지 autovacuum 은 취소되지 않는다** — 서버의 DB 사용자가 그 세션의 질의를 볼 수 있으면(superuser · `pg_read_all_stats` 등) 그 표시를 보고 시작하지 않고(`vacuum_in_progress`), 볼 수 없으면 보통 autovacuum 과 가르지 못해 시작한 뒤 그 뒤에서 기다린다(진행 줄에 잠금 대기가 찍힌다). 어느 쪽이든 점검 출력의 `freeze.relfrozenxid_age` 가 `freeze.autovacuum_freeze_max_age` 에 가까우면 VACUUM 을 먼저 마친 뒤 돌린다. 수동 VACUUM · ANALYZE · 다른 인덱스 작업이 그 표를 쥐고 있으면 시작하지 않는다(`vacuum_in_progress`).
 - `instance-version` 은 술어 있는 부분 인덱스라, 만드는 동안 같은 DB 의 다른 `CREATE INDEX CONCURRENTLY` · `REINDEX CONCURRENTLY` 가 이 만들기를 기다린다.
@@ -778,7 +780,7 @@ nexus-server ops-indexes --apply --only instance-version   # 하나만(여러 �
 2. 쓰기가 적은 시간에 `--apply`(하나씩 하려면 `--only`). `compact-instances --apply` 가 끝난 뒤에 돌린다.
 3. 기동 로그의 상태 줄 또는 다시 점검해 `valid` 를 확인한다.
 
-**결과와 종료 코드.** 결과는 stdout 의 JSON 하나 `{server_version, mode, steps: [{key, index, skipped, freeze, report}], elapsed_ms}` 이고 `report` 는 `deleted-sample-index` 의 결과와 같은 필드다. 진행 줄은 stderr 다. `--help` 가 사용법·운영 안내·종료 코드 표를 낸다.
+**결과와 종료 코드.** 결과는 stdout 의 JSON 하나 `{server_version, mode, steps: [{key, index, skipped, freeze, report}], elapsed_ms}` 이고 `report` 는 단계마다 `state_before`·`state_after`·`reason`·`index_bytes`·`table`·`leftover_invalid`·`vacuum`·`oldest_xmin`·`indcheckxmin`·`elapsed_ms` 다. 진행 줄은 stderr 다. `--help` 가 사용법·운영 안내·종료 코드 표를 낸다.
 
 - 오류(종료 1)는 그 자리에서 전체를 끝낸다.
 - 기다리면 풀리는 사유(`lock_held` · `building` · `vacuum_in_progress` · `table_lock_busy` · `compaction_running`)나 신호로 멈추면 뒤 단계는 하지 않고 `skipped: true` 로 싣는다.
@@ -814,30 +816,17 @@ spec:
 
 만들기는 표 크기에 따라 몇 시간 걸릴 수 있다. Job 에 `activeDeadlineSeconds` 를 걸면 그 시간에 신호를 받아 취소된다. 로그(stdout 결과 JSON·stderr 진행 줄)를 Job 이 끝난 뒤에도 남게 한다.
 
-## 샘플 삭제 확인 인덱스(deleted-sample-index)
+## 샘플 삭제 확인 인덱스(deleted-sample)
 
-`ops-indexes --only deleted-sample`(위 「운영 인덱스(ops-indexes)」)과 같은 인덱스를 만드는 종전 명령이다. 인자 · 결과 JSON · 종료 코드는 그대로이고 `compact-instances` 의 잠금은 보지 않는다(`compact-instances --apply` 와 겹치지 않게 하는 것은 운영자가 지킨다). 새로 만들 때는 `ops-indexes` 를 쓴다.
+`ops-indexes --only deleted-sample`(위 「운영 인덱스(ops-indexes)」)이 만드는 포함 인덱스 `idx_samples_id_deleted ON samples (sample_id) INCLUDE (is_deleted)` 의 효과와 사유 표다. 개수·목록 경로(facet 개수, explorer 개수와 일괄 쓰기의 `confirm` 비교, subset 해소, 버전 샘플 수, seal 의 샘플 수 기록, dataset·버전 통계)는 샘플마다 지워졌는지(`is_deleted`)를 보려고 `samples` 힙을 읽는데, 이 인덱스가 있으면 플래너가 인덱스만 읽어 판정한다. **서버의 문장은 바뀌지 않는다** — 인덱스가 생기면 그때부터 쓰이고 파드를 다시 띄울 필요가 없으며, 인덱스가 없어도 결과는 같다(느릴 뿐이다). 서버는 기동 때 `삭제 확인 인덱스 상태 state="absent" index="idx_samples_id_deleted"` 모양의 한 줄을 남긴다(`state` 는 `absent`·`invalid`·`valid`·`building`·`mismatched`, 값에 따옴표가 붙는다).
 
-`nexus-server deleted-sample-index` 는 포함 인덱스 `idx_samples_id_deleted ON samples (sample_id) INCLUDE (is_deleted)` 를 점검하고 만든다. 개수·목록 경로(facet 개수, explorer 개수와 일괄 쓰기의 `confirm` 비교, subset 해소, 버전 샘플 수, seal 의 샘플 수 기록, dataset·버전 통계)는 샘플마다 지워졌는지(`is_deleted`)를 보려고 `samples` 힙을 읽는데, 이 인덱스가 있으면 플래너가 인덱스만 읽어 판정한다. **서버의 문장은 바뀌지 않는다** — 인덱스가 생기면 그때부터 쓰이고 파드를 다시 띄울 필요가 없으며, 인덱스가 없어도 결과는 같다(느릴 뿐이다). HTTP 서버로 뜨지 않고 마이그레이션도 돌리지 않으며 DB(`database.url`)에만 접속한다. 서버는 기동 때 `삭제 확인 인덱스 상태 state="absent" index="idx_samples_id_deleted"` 모양의 한 줄을 남긴다(`state` 는 `absent`·`invalid`·`valid`·`building`·`mismatched`, 값에 따옴표가 붙는다).
+**종전 명령 `nexus-server deleted-sample-index` 는 없어졌다.** 그 이름으로 부르면 서버로 뜨지 않고 종료 1 과 함께 `ops-indexes --only deleted-sample` 을 쓰라는 안내를 낸다. 그 명령을 부르는 Job·스크립트는 `args: ["ops-indexes", "--apply", "--only", "deleted-sample"]` 로 바꾼다(결과 JSON 은 `steps[].report` 에 같은 필드로 실린다). 새 명령은 종전 명령과 달리 `compact-instances` 의 잠금을 잡아 둘이 겹치지 않는다.
 
 **효과는 `samples` 의 all-visible 비율에 따라 달라진다.** visibility map 비트가 꺼진 페이지(적재 뒤 아직 vacuum 되지 않은 페이지, `meta`·`tags`·삭제 UPDATE 를 받은 페이지)는 인덱스만 읽는 스캔도 힙을 다시 읽는다. 점검 출력의 `table.relallvisible / table.relpages` 가 그 비율의 어림이다. 큰 표는 기본 autovacuum 문턱이 높아 비율이 낮게 머물 수 있으므로 `samples` 에 표 단위 문턱(`autovacuum_vacuum_insert_scale_factor`·`autovacuum_vacuum_scale_factor`·`autovacuum_analyze_scale_factor`)을 낮춰 두는 것을 함께 검토한다.
 
 **만들기의 비용.** 표 전체를 두 번 읽는다(`CREATE INDEX CONCURRENTLY`). 그동안 적재·조회는 막히지 않는다. 인덱스 크기는 행 수에 비례한다(샘플 200 만 행에 약 80 MB). 적재 한 행마다 인덱스 삽입이 하나 늘고, `is_deleted` 가 인덱스 열이 되므로 샘플 삭제 UPDATE 는 HOT 이 될 수 없다(삭제 한 건마다 모든 인덱스에 항목이 들어간다).
 
-**조건.**
-
-- **만드는 동안 그 DB 전체에서 vacuum 이 dead tuple 을 치우지 못한다** — 만들기가 스냅샷을 쥐어 xmin 지평선을 묶는다. `compact-instances --apply` 와 겹쳐 돌리지 않는다(그쪽이 지운 행이 그동안 남는다).
-- 앞선 트랜잭션이 끝나기를 기다리는 단계가 있다 — 주 서버의 긴 문장·REPEATABLE READ 트랜잭션(`pg_dump` 등)이 있으면 그 단계에서 선다. 복제본의 질의와 `hot_standby_feedback` 은 기다리게 하지 않는다. 점검 출력의 `oldest_xmin` 을 보고 시작한다.
-- `--apply` 는 복제본이면 시작하지 않는다. 동시 실행을 세션 advisory lock 으로 막으므로 pgbouncer transaction 모드를 거치면 그 잠금이 성립하지 않는다. `samples` 에 수동 VACUUM·ANALYZE 같은 표 잠금(`ShareUpdateExclusiveLock`)을 쥔 다른 세션이 있으면 시작하지 않는다. autovacuum worker 는 빼고 센다 — 만들기의 잠금 요청이 그 autovacuum 을 `deadlock_timeout` 뒤 취소한다(위 「운영 인덱스」의 조건과 같다). anti-wraparound autovacuum 은 취소되지 않는다 — 그 질의를 볼 수 있는 DB 사용자면 `vacuum_in_progress` 로 시작하지 않고, 볼 수 없으면 시작한 뒤 그 뒤에 몇 시간 설 수 있다. 이 명령의 점검 출력에는 freeze 나이가 없으므로 `ops-indexes` 점검의 `freeze` 로 본다. 이 판정은 권한에 따라 가려지는 진행 뷰가 아니라 잠금으로 한다.
-- 여러 nexus 가 함께 쓰는 DB 에는 `--apply` 하지 않는다(그 DB 를 쓰는 다른 서버의 계획도 바뀐다).
-
-**순서.**
-
-1. 점검(`args: ["deleted-sample-index"]`) — 상태·`relallvisible / relpages`·진행 중 vacuum·`oldest_xmin`.
-2. 쓰기가 적은 시간, vacuum 직후에(체크섬이나 `wal_log_hints` 가 켜져 있으면 두 번 읽으며 hint bit 를 세운 페이지가 WAL 을 늘린다) `--apply`.
-3. 기동 로그의 상태 줄 또는 다시 점검해 `valid` 를 확인한다.
-
-**옵션과 종료 코드.** 인자는 `--apply` 하나이고 `--help` 가 사용법·운영 안내·종료 코드 표를 낸다. 결과 JSON(`state_before`·`state_after`·`reason`·`index_bytes`·`table`·`leftover_invalid`·`vacuum`·`oldest_xmin`·`indcheckxmin`·`elapsed_ms`)은 stdout, 진행 줄(5 초마다 `phase`·블록 진행)은 stderr 다. 종료 코드는 0 정상(점검을 마침·만듦·이미 유효함), 1 결과 JSON 없이 끝남(인자·접속·복제본 거부 또는 도중 DB 오류), 2 아무것도 하지 않았거나 만들지 못함, 4 신호로 만들기를 취소함이다. 2 의 사유(`reason`)는 다음과 같다.
+**사유(`reason`).** 결과의 `report.reason` 이 이 인덱스 단계를 하지 않았거나 만들지 못한 이유다. 아래에 `ops-indexes` 의 `compaction_running`(`compact-instances --apply` 가 끝난 뒤 다시)이 더해진다.
 
 | `reason` | 뜻 | 할 일 |
 |---|---|---|
@@ -849,34 +838,7 @@ spec:
 | `create_failed` | 만들기 실패 | stderr 의 오류를 보고 다시 — 남은 INVALID 는 다음 `--apply` 가 정리 |
 | `not_valid_after_create` | 만든 뒤에도 유효하지 않음 | 점검 출력 확인 |
 
-SIGTERM 을 받으면 진행 중인 만들기를 취소하고 4 로 끝난다. 남은 INVALID 인덱스는 다음 `--apply` 가 정리한다. 실패해 남은 INVALID 인덱스도 쓰기 비용은 들므로 오래 두지 않는다. 비동시 `DROP INDEX` 로 손으로 지우지 않는다(`samples` 에 AccessExclusiveLock) — 지워야 하면 `DROP INDEX CONCURRENTLY idx_samples_id_deleted`.
-
-**Job 예시.** 설정은 DB 주소(`NEXUS__DATABASE__URL`, Secret)만 읽는다. 볼륨은 필요 없다.
-
-```yaml
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: nexus-deleted-sample-index
-spec:
-  backoffLimit: 0            # 실패하면 사유(reason)를 보고 손으로 다시 돌린다
-  template:
-    spec:
-      restartPolicy: Never
-      terminationGracePeriodSeconds: 60   # 신호를 받으면 만들기를 취소하고 끝낸다
-      containers:
-        - name: index
-          image: <Deployment 와 같은 이미지(digest)>
-          args: ["deleted-sample-index", "--apply"]
-          env:
-            - name: NO_COLOR
-              value: "1"
-          envFrom:
-            - secretRef:
-                name: <nexus-server Secret>   # NEXUS__DATABASE__URL 을 담은 Secret
-```
-
-만들기는 표 크기에 따라 몇 시간 걸릴 수 있다. Job 에 `activeDeadlineSeconds` 를 걸면 그 시간에 신호를 받아 취소된다. 로그(stdout 결과 JSON·stderr 진행 줄)를 Job 이 끝난 뒤에도 남게 한다.
+실패해 남은 INVALID 인덱스도 쓰기 비용은 들므로 오래 두지 않는다. 비동시 `DROP INDEX` 로 손으로 지우지 않는다(`samples` 에 AccessExclusiveLock) — 지워야 하면 `DROP INDEX CONCURRENTLY idx_samples_id_deleted`.
 
 ## 버전 작업 줄(seal·새 버전 만들기)
 
@@ -908,7 +870,7 @@ seal 은 메인 manifest(샘플마다 에셋 참조를 적은 객체)를 `REPEAT
 - **메인 manifest 는 `Content-Length` 없는 chunked PUT 이다**(cas `0.1.4`·`0.1.8`·`0.1.12`·`0.1.15`·`0.1.16`·`0.1.35` 가 바이트 그대로 받는 것을 확인했다). nexus 와 cas 사이에 프록시가 있으면 chunked 요청 본문을 받아야 하고, 요청 본문을 모아 두었다 보내는 프록시면 응답을 기다리는 시간이 그만큼 길어진다(서버는 본문을 다 보낸 뒤 `300 초 + 1 초/MiB` 까지 기다린다).
 - **cas 호출에는 서버의 시한이 있다**(설정 키가 아니다). 연결 10 초, HEAD · DELETE · 버킷 만들기 · 목록 · GET 응답 헤더 150 초, 메인 manifest 의 HEAD 30 초, 본문을 다 가진 PUT(샤드 등) `300 초 + 1 초/MiB`, GET 본문은 조각 사이 60 초다. 150 초는 cas 의 요청 상한(cas 차트 `config.requestTimeoutSecs`, 기본 120 초)보다 길게 잡은 값이라, cas 가 살아 있으면 cas 의 응답(408 · 503)이 먼저 온다 — 그 값을 150 초 이상으로 올리거나 `0`(끔)으로 둔 cas 에서는 이 시한이 먼저 걸린다. 시한에 걸린 호출은 다른 cas 오류와 같다 — 요청 안에서 기다린 호출은 `502 cas error: …`, seal 은 실패하고 버전은 draft 로 남으며, 샘플·버전 삭제의 cas 정리(커밋 뒤)는 삭제를 성공시키고 `nexus_cas_delete_failures_total` 을 올린다. PUT 은 `300 초 + 객체 크기(MiB) × 1 초` 안에 끝나지 않으면 끊긴다(1 GiB 면 평균 약 0.77 MiB/s 보다 느릴 때). 메인 manifest 의 PUT 은 이 시한이 아니라 이 절 첫 항목의 시한을 쓴다.
 - **DB 역할의 `idle_in_transaction_session_timeout` 은 5 분 이상이거나 `0` 이어야 한다.** 스냅샷 커넥션은 `FETCH` 사이·기록·cas 확인 동안 `idle in transaction` 이고, 끊기면 그 seal 이 실패한다(잠금 커넥션은 끊겨도 seal 이 끝까지 가는 것과 다르다). 스냅샷 트랜잭션의 문장(`DECLARE`·`FETCH`·`MOVE`)에는 서버가 `statement_timeout` 300 초를 건다 — 첫 `FETCH` 가 버전 전체를 정렬하므로 큰 버전에서 수 초~수십 초 걸린다.
-- **스냅샷이 열린 동안** `samples`·`dataset_version_samples`·`sample_assets`·`version_sample_fields` 에 AccessShareLock 을 쥐고 DB 전체의 vacuum 지평선을 붙든다. 그 시간은 두 패스 + cas 로 보내는 시간이다(로컬 측정 150 만 샘플 12.8 초, cas 가 느리면 그만큼 길다). 그동안 `ops-indexes --apply`·`deleted-sample-index --apply`(`CREATE INDEX CONCURRENTLY`)는 기다리고, 그 표를 바꾸는 마이그레이션이 든 판으로 올리면 기동이 seal 이 끝날 때까지 늦는다. seal 의 마지막 트랜잭션은 그 버전의 스키마 관측 표(`version_schema_state`·`version_schema_obs_*`)를 교체하므로, 그 표를 바꾸는 마이그레이션이 든 판으로 올릴 때도 같다.
+- **스냅샷이 열린 동안** `samples`·`dataset_version_samples`·`sample_assets`·`version_sample_fields` 에 AccessShareLock 을 쥐고 DB 전체의 vacuum 지평선을 붙든다. 그 시간은 두 패스 + cas 로 보내는 시간이다(로컬 측정 150 만 샘플 12.8 초, cas 가 느리면 그만큼 길다). 그동안 `ops-indexes --apply`(`CREATE INDEX CONCURRENTLY`)는 기다리고, 그 표를 바꾸는 마이그레이션이 든 판으로 올리면 기동이 seal 이 끝날 때까지 늦는다. seal 의 마지막 트랜잭션은 그 버전의 스키마 관측 표(`version_schema_state`·`version_schema_obs_*`)를 교체하므로, 그 표를 바꾸는 마이그레이션이 든 판으로 올릴 때도 같다.
 - **seal 도중의 쓰기는 한 샤드 안에서 섞일 수 있다.** 샤드 하나의 샘플·annotation 을 묶음마다 다른 문장으로 읽기 때문이다. seal 하는 버전에 쓰지 않는 것이 전제다(서버가 막지는 않는다).
 - **커넥션.** 메인 manifest 단계의 seal 은 잠금·스냅샷 둘을 쥔 채 객체 기록용 셋째를 꺼낸다. `seal.maxConcurrent` 가 2 이상이고 `database.maxConnections` 가 그 3 배보다 작으면 seal 들이 셋째를 서로 기다리다 기록 시한(약 30 초) 뒤 실패할 수 있어 기동 로그에 경고가 남는다.
 
@@ -930,6 +892,31 @@ LEFT JOIN LATERAL (SELECT sum(octet_length(components::text)) AS bytes FROM inst
                      AND (i.dataset_version_id IS NULL OR i.dataset_version_id = :'vid')) i ON true
 GROUP BY batch ORDER BY approx_mib DESC LIMIT 1;
 ```
+
+## 무거운 읽기의 자리와 전용 풀
+
+버전 전체나 필터 결과 전체를 훑을 수 있는 읽기 — explorer 목록·개수, facet 개수, 값 목록(`GET .../facets`), `histogram`, 버전 비교(`diff`), 저장된 필터의 샘플 읽기, CVAT 세션 계획, `GET /instances` — 는 워크로드 풀이 아니라 전용 풀 둘을 쓰고, 파드마다 정해진 자리만큼만 동시에 받는다. 이런 읽기가 몰려도 적재·쓰기·관리 요청이 커넥션을 못 얻는 일이 없게 하려는 것이다.
+
+| 갈래 | 자리(파드당) | 자리를 기다리는 상한 | 못 받을 때 | 풀 크기 | 문장 시한 |
+|---|---|---|---|---|---|
+| 주(위 읽기 전부, facet 개수는 `exact=true` 만) | `database.maxConnections - 4`(기본 12) | 2 초 | `429`, `code` `read_busy`, `Retry-After: 5` | 자리 + 2 | `explorer.heavyReadStatementTimeoutSecs`(기본 290 초) — 넘기면 `503` `read_timed_out` |
+| 사이드바(`exact` 없는 facet 개수) | 4 | 300 ms | 오류 없이 `200` + `computed: false` | 5 | 3 초 — 넘겨도 `computed: false` |
+
+설정 키는 문장 시한 하나다. 자리 수는 `database.maxConnections` 에서 나오고 사이드바 몫과 기다리는 시간은 고정이다.
+
+**DB 연결 수.** 파드 하나가 여는 연결은 워크로드 풀 N(`database.maxConnections`) + readiness 1 + 주 풀 N − 2 + 사이드바 풀 5 = **2N + 4** 다(기본 16 이면 36). 기동 로그 `db_connections_per_pod` 가 그 값이다. 롤링 교체 중 늘어나는 파드까지 `(교체 중 최대 파드 수) × (2N + 4)` 가 PostgreSQL `max_connections` 안이어야 하고, DB 역할에 연결 상한(`rolconnlimit`)이 있으면 그것도 같다. 파드 하나의 값이 PostgreSQL `max_connections` 의 절반을 넘으면 기동 때 경고 한 줄을 남긴다(기동은 계속한다).
+
+**풀러.** 전용 풀의 문장 시한은 연결 startup parameter(`options=-c statement_timeout=...`)로 보낸다. 그래서 nexus 와 PostgreSQL 사이는 직접 연결이거나 `options` 를 전달하는 풀러여야 한다.
+
+- `options` 를 버리는 풀러(PgBouncer 의 `ignore_startup_parameters` 에 넣은 경우 등)면 시한이 걸리지 않는다. 기동 때 두 풀의 실제 값을 대조해 다르면 경고 한 줄 `무거운 읽기 풀의 문장 시한을 확인하지 못했다` 를 남기고 기동은 계속한다.
+- `options` 를 거절하는 풀러면 커넥션을 열지 못해 **기동이 실패한다**(`무거운 읽기 풀(<이름>)의 커넥션을 열지 못했다`). PostgreSQL 연결 자리가 모자라 열지 못하는 경우도 같은 실패라, 위 연결 수를 함께 확인한다.
+- 이 값은 DB 역할에 건 `ALTER ROLE ... SET statement_timeout` 보다 우선하고 두 전용 풀에만 해당한다. 워크로드 풀은 역할 값 그대로다.
+
+**앞단 프록시.** 문장 시한은 앞단(ingress·엣지 프록시) 읽기 시한보다 조금 짧게 잡는다. 길면 서버가 아직 세는 동안 프록시가 먼저 `504` 로 끊고, 끊긴 요청의 DB 문장은 끝날 때까지 자리와 커넥션을 쥔다(요청이 끊겨도 서버 문장은 멈추지 않는다). 기본 290 초는 앞단 300 초를 전제로 한 값이다.
+
+**DB 커넥션 풀 고갈은 `503` `db_busy` 다.** 어느 풀이든 커넥션을 획득 시한 안에 못 얻은 요청은 `503`, `code` `db_busy`, `Retry-After: 5` 로 답한다. 처리하지 않은 요청이라 다시 보내도 된다. 워크로드 풀의 몫은 `nexus_db_pool_acquire_timeouts_total`, 전용 풀 몫은 `nexus_db_heavy_pool_acquire_timeouts_total` 이 센다.
+
+**클라이언트.** `read_busy`·`db_busy` 는 `Retry-After` 를 지켜 다시 보내면 되고, `read_timed_out` 은 같은 요청을 다시 보내도 같은 시한에 걸리므로 필터를 좁힌다. SDK 의 처리는 [SDK 변경 이력](https://int2nexus.github.io/cas-server/sdk/changelog.html)에 있다.
 
 ## 헬스 체크와 지표
 
@@ -954,8 +941,9 @@ curl -H "Authorization: Bearer $METRICS_TOKEN" localhost:8090/_internal/metrics
 
 | 묶음 | 지표 | 쓰는 법 |
 |---|---|---|
-| DB 풀 | `nexus_db_pool_connections` · `_idle_connections` · `_acquire_timeouts_total` | **`_acquire_timeouts_total`이 오르기 시작하는 순간이 풀 포화의 시작점이다** — readiness는 전용 커넥션을 쓰므로 그 상황에서도 계속 200이고, 이 카운터가 유일한 신호다 |
+| DB 풀 | `nexus_db_pool_connections` · `_idle_connections` · `_acquire_timeouts_total` | 워크로드 풀이다(무거운 읽기 전용 풀은 아래 묶음). **`_acquire_timeouts_total`이 오르기 시작하는 순간이 풀 포화의 시작점이다** — readiness는 전용 커넥션을 쓰므로 그 상황에서도 계속 200이고, 이 카운터가 유일한 신호다. 그때 요청은 `503` `db_busy` 로 끝난다 |
 | 적재 유입 제어 | `nexus_ingest_permits_total` · `_available` · `nexus_ingest_rejected_total` | |
+| 무거운 읽기 | `nexus_heavy_read_permits_total` · `_available` · `nexus_heavy_read_rejected_total`(라벨 `endpoint`) · `nexus_sidebar_counts_skipped_total` · `nexus_db_heavy_pool_connections` · `_idle_connections` · `nexus_db_sidebar_pool_connections` · `_idle_connections` · `nexus_db_heavy_pool_acquire_timeouts_total` | 주 자리 수와 빈 자리, 자리가 없어 `429` `read_busy` 로 돌려보낸 수(`endpoint` 는 대상 라우트 템플릿 아홉과 `other`, 모두 `0` 부터), 사이드바 자리가 없어 `computed: false` 로 답한 수, 두 전용 풀의 커넥션과 획득 시한 누적([무거운 읽기의 자리와 전용 풀](#무거운-읽기의-자리와-전용-풀)) |
 | 로봇 토큰 | `nexus_robot_tokens_active` · `_expiring_soon` · `nexus_robot_token_min_expires_in_seconds` · `nexus_robot_accounts_without_active_token` | 이 넷과 `nexus_version_jobs_queued`·버전 사본 표 크기 둘만 DB를 조회한다(묶음마다 한 왕복, 모두 세 왕복, 250ms 제한 — 뒤의 셋은 `nexus_metrics_db_stats_ok` 에 들지 않는다). 조회가 실패하거나 제한을 넘겨도 **사라지지 않고 직전 값으로 남으므로**(기동 후 한 번도 못 읽었으면 처음부터 없다), 알림에는 `and nexus_metrics_db_stats_ok == 1`을 함께 건다. `min_expires_in_seconds`는 활성 토큰이 없을 때 `+Inf`라 `< 임계값` 경보가 저절로 풀린다 |
 | seal·버전 작업 자리 | `nexus_seal_permits_total` · `_available` | 파드당 동시 버전 작업(seal·새 버전 만들기) 자리와 빈 자리. **total − available 이 그 파드에서 지금 도는 작업 수다** — 요청과 떨어져 도는 작업은 `axum_http_requests_pending` 에 잡히지 않으므로 이 둘로만 보인다 |
 | 버전 작업 줄 | `nexus_version_jobs_queued` · `nexus_version_jobs_total`(라벨 `kind` = `seal`·`fork`, `result` = `done`·`failed`·`cancelled`) · `nexus_version_job_wait_seconds`(히스토그램, `kind`) · `nexus_version_job_duration_seconds`(히스토그램, `kind`·`result`) | 줄에 선 작업 수(DB 전체 값이라 파드마다 같고, 조회가 실패하면 직전 값이 남는다)·끝난 작업 수(여섯 다 `0` 부터)·요청부터 시작까지·시작부터 끝까지. 히스토그램 구간은 seal 소요와 같고 첫 작업이 끝나야 나온다. 대기 중에 취소된 작업은 수만 센다 |

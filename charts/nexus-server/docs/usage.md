@@ -38,7 +38,7 @@ pip install --upgrade --extra-index-url https://int2nexus.github.io/cas-server/s
 python -c "import importlib.metadata as m; print(m.version('int2nexus-sdk'))" 
 ```
 
-이 문서는 서버 `0.1.41`(차트 `0.3.35`)과 SDK `0.1.32` 기준이다. SDK `0.1.32` 는 서버 `0.1.29` 이상이 필요하다(그보다 낮은 서버에서는 그룹 종류 선언과 첫 쓰기가 `NexusError`). 서버 `0.1.37` 이상에서 SDK 가 `0.1.28` 보다 낮으면 태그 저장·크기 보정이 `410` 이고, 다른 버전에 있는 샘플의 링크가 `400` 이다. **SDK `0.1.31` 부터 annotation 쓰기는 객체(`AnnotatedSample`)로만 한다** — dict 를 받던 쓰기 메서드는 빠졌다([5장](#5-annotation-편집)). SDK는 서버와 따로 발행되므로 위 명령으로 최신을 유지한다 — 문서의 기능이 없다는 에러가 나면 대개 SDK가 낮은 것이다. 버전별 변경은 [차트 CHANGELOG](../CHANGELOG.md)와 [SDK 변경 이력](https://int2nexus.github.io/cas-server/sdk/changelog.html)에 있다.
+이 문서는 서버 `0.1.42`(차트 `0.3.36`)과 SDK `0.1.33` 기준이다. SDK `0.1.33` 는 서버 `0.1.29` 이상이 필요하다(그보다 낮은 서버에서는 그룹 종류 선언과 첫 쓰기가 `NexusError`). 서버 `0.1.37` 이상에서 SDK 가 `0.1.28` 보다 낮으면 태그 저장·크기 보정이 `410` 이고, 다른 버전에 있는 샘플의 링크가 `400` 이다. **SDK `0.1.31` 부터 annotation 쓰기는 객체(`AnnotatedSample`)로만 한다** — dict 를 받던 쓰기 메서드는 빠졌다([5장](#5-annotation-편집)). SDK는 서버와 따로 발행되므로 위 명령으로 최신을 유지한다 — 문서의 기능이 없다는 에러가 나면 대개 SDK가 낮은 것이다. 버전별 변경은 [차트 CHANGELOG](../CHANGELOG.md)와 [SDK 변경 이력](https://int2nexus.github.io/cas-server/sdk/changelog.html)에 있다.
 
 ### 2.2 연결 설정
 
@@ -118,7 +118,7 @@ nx.connect()
 - **CAS 임시 자격증명(STS)** — `nx.connect(cas_sts=nx.CasSts(token_file=...))`(cas-server 이미지 `0.1.28`+, [2.4](#24-cas-임시-자격증명-sts)).
 - **운영자가 발급한 키** — `cas_key_id`/`cas_secret` 인자, `CAS_KEY_ID`/`CAS_SECRET` 환경변수, 또는 설정 파일. CAS region 이 기본값(`cas-default`)이 아닌 배포는 설정 파일 키 `cas_region` 또는 환경변수 `CAS_REGION`(`nx.connect` 인자는 없다)도 맞춰야 서명이 통과한다.
 
-**서버 교체 중 대기**(SDK `0.1.19`+). nexus-server·cas-server 를 교체하는 동안 SDK 는 **첫 실패부터 120 초**까지 기다렸다가 다시 보낸다. 서버에 닿지 않은 실패(연결 거부·연결 타임아웃·DNS)는 모든 요청을 다시 보내고, `502`·`503`·`504`·응답 도중 끊김처럼 처리됐을지 모르는 실패는 다시 보내도 결과가 같은 요청(조회, 멱등 키가 붙은 `flush`, `set_values`·`set_assets` 의 일괄 요청 등)만 다시 보낸다. `AnnotatedSample.save()` 의 부분 저장은 다시 보내지 않는다. 조회여도 전수 모드 개수(`count_values`)는 다시 보내지 않는다. seal·생성·삭제 같은 쓰기는 이때 다시 보내지 않으므로 교체 중에는 실패로 올라온다. nexus 가 스스로 낸 `503`·`504`(CVAT 미구성 등)는 기다리지 않는다. 시간은 `nx.connect(retry_timeout=초)`, 환경변수 `NEXUS_RETRY_TIMEOUT`, 설정 파일 키 `retry_timeout` 으로 바꾸고(우선순위는 인자 > 환경변수 > 파일), `0` 이면 서버 부재를 기다리지 않는다(nexus 요청은 다시 보내지 않고, CAS 는 3 회까지). `CasClient(...)` 를 직접 만들어도 환경변수를 읽는다. 무엇을 다시 보내는지는 [3.4](#34-샘플-생성과-등록)와 [SDK 변경 이력](https://int2nexus.github.io/cas-server/sdk/changelog.html)에 있다. `nx.connect()` 의 첫 로그인은 기다리지 않는다.
+**서버 교체 중 대기**(SDK `0.1.19`+). nexus-server·cas-server 를 교체하는 동안 SDK 는 **첫 실패부터 120 초**까지 기다렸다가 다시 보낸다. 서버에 닿지 않은 실패(연결 거부·연결 타임아웃·DNS)는 모든 요청을 다시 보내고, `502`·`503`·`504`·응답 도중 끊김처럼 처리됐을지 모르는 실패는 다시 보내도 결과가 같은 요청(조회, 멱등 키가 붙은 `flush`, `set_values`·`set_assets` 의 일괄 요청 등)만 다시 보낸다. `AnnotatedSample.save()` 의 부분 저장은 다시 보내지 않는다. 조회여도 전수 모드 개수(`count_values`)는 다시 보내지 않는다. seal·생성·삭제 같은 쓰기는 이때 다시 보내지 않으므로 교체 중에는 실패로 올라온다. nexus 가 스스로 낸 `503`·`504`(CVAT 미구성 등)는 기다리지 않는다. 무거운 읽기(explorer 목록·개수, 저장된 필터 샘플 읽기, SDK `0.1.33`+ 는 값 목록·histogram·버전 비교도)는 응답 헤더를 기다리다 난 읽기 시한 초과와 nexus 가 내지 않은 `504` 를 다시 보내지 않고 곧바로 예외다 — 서버에서 같은 탐색이 아직 돌고 있을 수 있어서다. 서버가 바빠 낸 응답은 기다렸다 다시 보낸다(SDK `0.1.33`+, 서버 이미지 `0.1.42`+ 의 응답): DB 커넥션 풀 고갈 `503`(`code` `db_busy`)은 다시 보내도 되는 요청만 `Retry-After` 를 지켜 이 시간 안에서, 무거운 읽기 자리가 찬 `429`(`code` `read_busy`)는 600 초까지 다시 보낸다. 서버 문장 시한을 넘긴 `503`(`code` `read_timed_out`)은 다시 보내지 않는다. 시간은 `nx.connect(retry_timeout=초)`, 환경변수 `NEXUS_RETRY_TIMEOUT`, 설정 파일 키 `retry_timeout` 으로 바꾸고(우선순위는 인자 > 환경변수 > 파일), `0` 이면 서버 부재를 기다리지 않는다(nexus 요청은 다시 보내지 않고, CAS 는 3 회까지). `CasClient(...)` 를 직접 만들어도 환경변수를 읽는다. 무엇을 다시 보내는지는 [3.4](#34-샘플-생성과-등록)와 [SDK 변경 이력](https://int2nexus.github.io/cas-server/sdk/changelog.html)에 있다. `nx.connect()` 의 첫 로그인은 기다리지 않는다.
 
 
 ### 2.3 로봇 토큰으로 연결
@@ -594,11 +594,11 @@ client.facet_counts(ds.dataset_id, ds.version, "det_gt.label", {"tags": ["train"
 
 - **단위는 샘플이다.** `Car (8,500)`은 박스 8,500개가 아니라 Car가 든 8,500**장**이다 — 누르면 나올 결과 수를 예고하는 숫자이기 때문이다. 같은 자리의 `GET .../histogram`은 인스턴스 수를 주고 필터도 받지 않으므로 **두 숫자가 다른 것이 정상이다.**
 - **그 필드 자신의 필터만 뺀다.** `label=car`를 고른 채 label 목록을 펴면 car 말고 전부 0이 되어 목록이 쓸모없어지기 때문이다. 다른 필드의 필터는 반영한다.
-- **`computed: false`를 「0건」으로 그리면 안 된다.** 제한 시간(기본 3초, `exact=true` 50초) 안에 못 셌다는 뜻이라 숫자 없이 목록만 그린다. `true`일 때만 목록에 없는 값이 0건이다. 제한 시간은 개수를 세는 집계 문장 하나에 걸린다 — 그 앞에서 다른 필드의 annotation 필터에 걸린 샘플을 고르는 단계와 DB 커넥션을 기다리는 시간(최대 30초)은 한도 밖이라, 응답이 3초보다 훨씬 늦게 와도 `computed: true` 일 수 있다.
+- **`computed: false`를 「0건」으로 그리면 안 된다.** 제한 안에 못 셌다는 뜻이라 숫자 없이 목록만 그린다. `true`일 때만 목록에 없는 값이 0건이다. 기본 모드(사이드바)는 서버 이미지 `0.1.42`+ 에서 파드당 자리 넷을 따로 쓰고, 자리를 300 ms 안에 못 얻거나 그 커넥션을 못 얻거나 문장 하나가 3초를 넘기면 오류가 아니라 `computed: false` 다 — 3초는 집계 문장만이 아니라 그 앞에서 다른 필드의 annotation 필터에 걸린 샘플을 고르는 문장에도 걸리므로, 큰 버전에서 annotation 필터를 건 채 펴면 `computed: false` 가 늘 수 있다. 그 전 판은 앞 단계와 커넥션 대기(최대 30초)가 한도 밖이라 늦게라도 숫자가 왔다.
 - 개수가 붙는 field는 다섯이다 — `tags`·`meta.<enum|bool|string>`·`group_key`·`<group>.label`·`<group>.component.type`. 나머지는 400이다(range·datetime은 histogram이 이미 분포를 준다).
 - 목록(`GET .../facets`)과 나뉘어 있으므로 사이드바는 개수를 기다리지 않는다.
 - 값 종류는 **500**에서 잘리고 그때 `truncated: true`다(개수가 큰 쪽이 남는다).
-- **`?exact=true`는 전수 모드다**(서버 이미지 `0.1.24`+). 값 종류 100,000개·50초까지 센다. 기본 모드와 같이 값 종류를 넘으면 `truncated: true`, 시간을 넘기면 `computed: false`다. 요청 하나가 DB 커넥션을 그 시간 동안 쥐므로 화면에서 부르거나 여러 필드를 동시에 부르지 않는다. 숫자 meta 필드는 `exact`여도 400이다. 파일명처럼 값이 긴 고유 필드를 세면 응답이 수 MB 이상이 된다. SDK는 `ds.count_values()`([4.8](#48-fiftyone-식-조회와-집계))와 `client.facet_counts(..., exact=True)`가 이 모드를 쓴다.
+- **`?exact=true`는 전수 모드다**(서버 이미지 `0.1.24`+). 값 종류 100,000개·50초까지 센다. 기본 모드와 같이 값 종류를 넘으면 `truncated: true`, 시간을 넘기면 `computed: false`다. 서버 이미지 `0.1.42`+ 에서는 explorer 와 같은 무거운 읽기 자리를 쓰므로 자리가 차면 `429`(`read_busy`)다. 요청 하나가 DB 커넥션을 그 시간 동안 쥐므로 화면에서 부르거나 여러 필드를 동시에 부르지 않는다. 숫자 meta 필드는 `exact`여도 400이다. 파일명처럼 값이 긴 고유 필드를 세면 응답이 수 MB 이상이 된다. SDK는 `ds.count_values()`([4.8](#48-fiftyone-식-조회와-집계))와 `client.facet_counts(..., exact=True)`가 이 모드를 쓴다.
 
 ### 4.5 임의 위치로 건너뛰기 — `offset`
 
@@ -950,7 +950,7 @@ print(r)    # {"updated": 1204, "skipped_non_object_meta": 0}
 
 **`ds.set_values("meta.<키>", {sample_id: 값})`** → 적용한 건수.
 
-- 요청 하나에 최대 10,000건을 본문 약 800 KB 이하로 묶어 `PATCH .../samples/meta`로 보낸다(SDK `0.1.22`+, 서버 이미지 `0.1.24`+). 그래도 `413`이면 그 요청을 반으로 나눠 다시 보내고, 한 건짜리가 `413`이면 그 건에서 멈춘다. 서버가 이 경로를 모르면(`0.1.23` 이하, `405`) 그 호출만 샘플마다 요청 하나로 보내고 호출당 한 번 `RuntimeWarning` 을 낸다. 그때는 샘플 단위로 적용되고 멈추며(아래 「전부 아니면 없음」이 성립하지 않는다), 거절이 `400 meta_write_rejected` 가 아니라 `404`·`409` 다.
+- 요청 하나에 최대 10,000건을 본문 약 800 KB 이하로 묶어 `PATCH .../samples/meta`로 보낸다(SDK `0.1.22`+, 서버 이미지 `0.1.24`+). 그래도 `413`이면 그 요청을 반으로 나눠 다시 보내고, 한 건짜리가 `413`이면 그 건에서 멈춘다. 서버가 이 경로를 모르면(`0.1.23` 이하, `405`) SDK `0.1.33`+ 는 샘플마다 보내지 않고 「nexus-server `0.1.29` 이상이 필요합니다」 `NexusError` 로 끝난다(그 전 SDK 는 샘플마다 요청 하나로 보냈다).
 - **요청 단위로 전부 아니면 없음이다.** 한 요청 안에서 하나라도 거절되면 그 요청은 아무것도 쓰지 않고, 앞선 요청은 되돌리지 않는다. 거절은 `NexusError`이고 `e.code == "meta_write_rejected"`, `e.rejected`가 `[{"sample_id", "reason"}]`다. `reason`은 `not_found`(이 버전에 링크돼 있지 않거나 삭제됐거나 없는 id)와 `meta_not_object`(저장된 meta가 JSON 객체가 아님) 둘이다. 저장된 meta가 비어 있거나(`NULL`) JSON `null`이면 빈 객체로 보고 쓴다.
 - 실패하면 예외에 `applied`(앞서 적용된 건수)와 `failed_sample_id`(첫 거절 샘플, 거절 목록이 없으면 그 요청의 첫 샘플)가 붙는다 — 남은 것만 다시 부른다. 응답을 받지 못한 실패는 자동으로 다시 보내고(같은 값의 병합이라 결과가 같다), 그래도 안 되면 `NexusError`이며 그 요청의 샘플은 적용됐을 수도 있다.
 - `field`는 `"meta.<키>"`만 받는다.
@@ -1325,7 +1325,7 @@ ses.close()
 **버전 이름 규칙.** 버전을 만드는 모든 경로(`load_or_create`·`fork`·`Subset.to_version`·`clone`·적재 중 자동 생성)가 같은 규칙으로 검사한다.
 - `%`·백슬래시·ASCII 제어문자가 들어 있거나, UTF-8로 961바이트를 넘거나, 비어 있거나 공백뿐이거나, `.`·`..`이면 `400`이다(seal 스냅샷의 CAS key가 될 수 없거나 URL로 가리킬 수 없는 이름).
 - `/`·`#`·`?`·공백·한글은 쓸 수 있다.
-- **같은 dataset 안에서 `/`와 `_`만 다른 두 이름은 공존할 수 없다**(`409`) — 서버 이미지 `0.1.23` 이하가 seal 한 버전의 스냅샷 CAS key가 `/`를 `_`로 바꿔 만들어져 `a/b`와 `a_b`가 같은 위치를 쓰기 때문이다. 오류 문구에 겹치는 기존 버전 이름이 들어 있다.
+- **같은 dataset 안에서 `/`와 `_`만 다른 두 이름(`a/b`와 `a_b`)을 함께 만들고 둘 다 seal 할 수 있다**(서버 이미지 `0.1.42`+). `0.1.41` 이하는 만들기와 seal 을 `409`(seal 은 `seal_key_collision`)로 막았다 — 그런 쌍을 만든 뒤 `0.1.41` 이하로 되돌리면 둘째 버전의 seal 이 다시 `409` 이므로, 되돌린 동안에는 다른 이름으로 fork 해 seal 한다.
 
 **버전 설명**(서버 이미지 `0.1.21`+). 버전 생성 HTTP 본문(`POST /datasets/{id}/versions`)에 선택 필드 `description`을 줄 수 있다(SDK의 `load_or_create`·`fork`에는 버전 설명 인자가 없다 — `load_or_create(description=)`은 dataset 을 새로 만들 때의 dataset 설명이다. 버전 설명은 만든 뒤 `ds.set_description()`으로 쓴다, §7.7). fork는 원본 버전의 설명을 **복사하지 않는다**. clone(§7.6)은 원본 버전의 설명을 복사한다.
 
@@ -1382,7 +1382,7 @@ ds.seal(description="검수 완료, 2026-10 학습용")   # 버전 설명과 함
   | 상태 | `code` | 뜻 |
   |---|---|---|
   |`409`|`already_sealed`|이미 sealed인 버전|
-  |`409`|`seal_key_collision`|seal 저장 위치가 같은 다른 sealed 버전이 있음(§7.1)|
+  |`409`|`seal_key_collision`|seal 저장 위치가 같은 다른 sealed 버전이 있음(§7.1, 서버 이미지 `0.1.41`까지)|
   |`409`|`version_preparing`|준비 중(`preparing`)·실패(`failed`) 버전(서버 이미지 `0.1.33`+)|
   |`429`|`seal_busy`|이 파드의 동시 seal 상한이 참. 시작하지 않았음(서버 이미지 `0.1.32`까지)|
   |`429`|`seal_in_progress`|같은 버전의 seal이 이미 돌고 있음(정상 경로에서는 서버 이미지 `0.1.32`까지)|
@@ -1612,7 +1612,7 @@ except NexusError as e:
 ```
 
 - `e.status_code`(`int | None`)와 `e.server_message`(`str | None`)로 서버가 보낸 실제 에러 사유를 프로그램적으로 분기할 수 있다. `str(e)`에도 같은 내용이 포함되지만(사람이 읽는 용도), 상태코드로 분기하려면 이 두 속성을 쓴다.
-- 같은 상태 코드에 뜻이 여럿인 오류는 `e.code`로 가른다(SDK `0.1.22`+, 서버 본문의 `code` — 없으면 `None`). seal의 `already_sealed`·`seal_key_collision`·`seal_busy`·`seal_in_progress`([7.2](#72-seal--버전-잠금)), 버전 작업의 `version_preparing`·`job_not_cancellable`·`job_cancelled`, meta 일괄 쓰기의 `meta_write_rejected`([5.4](#54-meta-일괄-쓰기--set_valuesupdate_meta)), 에셋 붙이기의 `asset_write_rejected`([3.4](#이미-등록한-샘플에-에셋-붙이기--dsset_assets)), draft 대량 읽기 거절의 `draft_bulk_read_disabled`(403, [7.4](#74-dataframe-변환)), 세션 계획의 `plan_too_large`([6.3](#63-고칠-대상만-골라서-세션-만들기)), CVAT 가져오기 겹침의 `import_in_progress`(409, [6.2](#62-세션-생성)), 링크의 `from_version_required`(400, `e.needs_origin` 이 `[{"sample_id", "versions"}]` — 앞 1,000 개 샘플·샘플마다 앞 100 개 버전, 전체 수는 본문의 `needs_origin_total`·메시지 맨 앞, [7.1](#71-draft-버전)), 링크 해제의 `samples_in_open_session`(409), annotation 규칙 위반의 `annotation_invalid`(400, `NexusValidationError`, [5.1](#51-annotation-모양과-서버의-쓰기-규칙)), 그룹 종류 선언의 `group_kind_rejected`(400, `NexusValidationError`)·`group_kind_check_incomplete`(503, [5.2](#52-객체-api-부분-저장)), 목록 커서의 `cursor_not_found`(400, [4.6](#46-데이터셋-목록-조회)) 등이다. `meta_write_rejected`는 `e.rejected`(`[{"sample_id", "reason"}]`), `asset_write_rejected`는 `e.rejected`(`[{"sample_id", "role", "reason"}]`)를 함께 단다.
+- 같은 상태 코드에 뜻이 여럿인 오류는 `e.code`로 가른다(SDK `0.1.22`+, 서버 본문의 `code` — 없으면 `None`). seal의 `already_sealed`·`seal_key_collision`·`seal_busy`·`seal_in_progress`([7.2](#72-seal--버전-잠금)), 버전 작업의 `version_preparing`·`job_not_cancellable`·`job_cancelled`, meta 일괄 쓰기의 `meta_write_rejected`([5.4](#54-meta-일괄-쓰기--set_valuesupdate_meta)), 에셋 붙이기의 `asset_write_rejected`([3.4](#이미-등록한-샘플에-에셋-붙이기--dsset_assets)), draft 대량 읽기 거절의 `draft_bulk_read_disabled`(403, [7.4](#74-dataframe-변환)), 세션 계획의 `plan_too_large`([6.3](#63-고칠-대상만-골라서-세션-만들기)), CVAT 가져오기 겹침의 `import_in_progress`(409, [6.2](#62-세션-생성)), 링크의 `from_version_required`(400, `e.needs_origin` 이 `[{"sample_id", "versions"}]` — 앞 1,000 개 샘플·샘플마다 앞 100 개 버전, 전체 수는 본문의 `needs_origin_total`·메시지 맨 앞, [7.1](#71-draft-버전)), 링크 해제의 `samples_in_open_session`(409), annotation 규칙 위반의 `annotation_invalid`(400, `NexusValidationError`, [5.1](#51-annotation-모양과-서버의-쓰기-규칙)), 그룹 종류 선언의 `group_kind_rejected`(400, `NexusValidationError`)·`group_kind_check_incomplete`(503, [5.2](#52-객체-api-부분-저장)), 목록 커서의 `cursor_not_found`(400, [4.6](#46-데이터셋-목록-조회)), 무거운 읽기 자리가 찬 `read_busy`(429, `Retry-After`)·서버 문장 시한을 넘긴 `read_timed_out`(503)·DB 커넥션 풀 고갈의 `db_busy`(503, `Retry-After` — 셋 다 서버 이미지 `0.1.42`+, [2.2](#22-연결-설정)) 등이다. `seal_key_collision` 은 서버 이미지 `0.1.41` 까지다. `meta_write_rejected`는 `e.rejected`(`[{"sample_id", "reason"}]`), `asset_write_rejected`는 `e.rejected`(`[{"sample_id", "role", "reason"}]`)를 함께 단다.
 - 인증된 응답에는 서버 판 헤더 `X-Nexus-Version` 이 붙는다(서버 이미지 `0.1.29`+). 「어느 판의 서버가 이 응답을 냈는가」를 확인할 때 본다 — 인증된 응답인데 헤더가 없으면 그보다 옛 서버다(교체 중 옛 파드 등).
 - `flush`는 건당 결과를 `IngestResult(ok, sample, sample_id, error, status_code, index, replayed, exception)`로 입력 순서대로 모아 반환한다 — `strict=True`면 실패가 하나라도 있을 때 `NexusBatchError(failures=[...])`를 던진다. 서버 `400` 은 그 건의 `status_code=400` 실패다. 실패 원인이 annotation 검증이면(서버 `annotation_invalid`, SDK 사전 검사 — 후자는 `status_code=None`) `exception`이 `NexusValidationError`(`errors`에 `Issue`)이고 그 밖의 실패는 `None`이다. 401·403 은 `strict` 와 무관하게 예외다. `replayed`는 멱등 재전송으로 서버가 기존 결과를 돌려준 건이고 성공으로 센다([3.4](#34-샘플-생성과-등록)).
 

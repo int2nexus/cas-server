@@ -81,6 +81,73 @@ nexus-server 는 마이그레이션이 바이너리에 임베드되어 **기동 
 
 <!-- 새 버전 섹션은 이 줄 바로 아래에, 최신이 위로 오게 추가하세요 -->
 
+## 0.3.36
+
+image: `int2jieun/nexus-server:0.1.41` → `int2jieun/nexus-server:0.1.42`
+digest: `sha256:0aae9b193eb1608eea082f767840e0ed3b76e9f81a8a7a804f019f3c36b6c1eb`
+
+**동작 변경** — 여섯입니다. 1 ~ 4 는 무거운 읽기를 받는 방식이고(README 「무거운 읽기의 자리와 전용 풀」), 5 · 6 은 걷어 낸 호환 코드입니다.
+
+1. **무거운 읽기는 전용 풀 둘과 파드당 자리로 받습니다.** 버전 전체나 필터 결과 전체를 훑을 수 있는 읽기 — explorer 목록 · 개수,
+   facet 개수(`exact=true`), 값 목록(`GET .../facets`), `histogram`, 버전 비교(`diff`), 저장된 필터의 샘플 읽기, CVAT 세션 계획,
+   `GET /instances` — 는 워크로드 풀이 아니라 전용 풀을 쓰고, 파드당 `database.maxConnections - 4` 개(기본 12)까지만 동시에 받습니다.
+   자리를 2 초 안에 못 얻으면 `429`, `code` `read_busy`, `Retry-After: 5` 입니다. 처리를 시작하지 않았으므로 다시 보내도 됩니다.
+   이런 읽기의 조회 문장은 워크로드 풀을 쓰지 않으므로, 몰려도 적재 · 쓰기 · 관리 요청이 쓰는 커넥션을 오래 쥐지 않습니다. 대신 몰릴 때 화면
+   조회는 기다리지 않고 `429` 를 받습니다.
+2. **무거운 읽기의 서버 문장 시한이 생겼습니다.** 문장 하나가 `explorer.heavyReadStatementTimeoutSecs`(기본 290 초)를 넘기면 `503`,
+   `code` `read_timed_out` 입니다(`Retry-After` 없음 — 같은 요청은 같은 시한에 걸립니다). `0.1.41` 까지는 explorer 목록 · 개수, 값 목록,
+   `histogram`, 버전 비교 등에 서버 문장 시한이 없어 앞단 프록시가 끊은 뒤에도 문장이 끝까지 돌았습니다. facet 개수 `exact=true` 의 집계
+   한도 50 초(넘으면 `computed: false`)는 그대로입니다.
+3. **DB 커넥션 풀 고갈은 `500` 이 아니라 `503` `db_busy` 입니다.** 어느 풀이든 커넥션을 획득 시한 안에 못 얻은 요청은 `503`, `code`
+   `db_busy`, `Retry-After: 5` 로 답합니다(본문 「서버가 바빠 DB 연결을 얻지 못했습니다. 잠시 뒤 다시 시도하십시오.」). 처리하지 않은
+   요청이라 다시 보내도 됩니다. 요청의 응답에만 해당하고, `/ingest/batch` 의 item 결과에 실리는 같은 오류는 종전처럼 `500`
+   `database error` 입니다.
+4. **사이드바 facet 개수(`exact` 없는 `POST .../facets/counts`)는 따로 자리 넷(300 ms 기다림)을 쓰고, 못 받으면 오류 없이 `200` +
+   `computed: false` 입니다.** 3 초 시한이 집계 문장만이 아니라 그 앞에서 다른 필드의 annotation 필터에 걸린 샘플을 고르는 문장마다에도
+   걸립니다. 그래서 큰 버전에서 annotation 필터를 건 채 사이드바를 펴면 `0.1.41` 보다 `computed: false` 가 많을 수 있습니다(그 전에는
+   앞 단계와 커넥션 대기가 한도 밖이라 늦게라도 숫자가 왔습니다). `exact=true` 는 1 의 자리를 씁니다. 아래 측정에서 `computed: false`
+   응답은 웹 화면 동시 사용자 8 명에서 179 → 747 건, 32 명에서 160 → 2,924 건으로 늘었습니다.
+5. **`nexus-server deleted-sample-index` 명령이 없어졌습니다.** 같은 인덱스는 `ops-indexes --only deleted-sample` 이 만듭니다. 옛 이름으로
+   부르면 서버로 뜨지 않고 종료 1 과 함께 새 명령을 안내합니다. 그 명령을 부르는 Job · 스크립트는
+   `args: ["ops-indexes", "--apply", "--only", "deleted-sample"]` 로 바꿉니다.
+6. **같은 dataset 에 `/` · `_` 만 다른 버전 이름(`a/b` 와 `a_b`)을 함께 만들 수 있고, 둘 다 seal 됩니다.** `0.1.41` 까지는 만들기를 `409`,
+   seal 을 `409` `seal_key_collision` 으로 막았습니다. `0.1.24` 부터 스냅샷 key 가 버전 id 와 내용 해시를 담아 겹치지 않으므로 걷었습니다.
+
+사무실 측정 DB(PostgreSQL 18 · instances 약 1.5 억 행, 파드 하나 · `maxConnections` 16)에서 `0.1.41` 과 비교했습니다. 동시 읽기
+32 는 `0.1.41` 이 풀 획득 시한 `500` 79 건이었고 `0.1.42` 는 `500` · `503` 이 없이 `429` `read_busy` 5,151 건이었습니다(함께 보낸
+가벼운 요청의 p95 22.7 → 0.02 초). 웹 화면을 흉내 낸 동시 사용자 8 명은 두 판 모두 화면 실패가 없었고 화면 p95 가
+70.7 → 50.2 초였습니다. 32 명은 `0.1.41` 이 화면 186 개를 모두 마쳤지만(p95 121.3 초) `0.1.42` 는 마친 화면 272 개 · 목록이나 개수가
+`429` 로 끝난 화면 524 개였습니다 — 그 측정의 클라이언트는 `429` 에 `Retry-After` 를 지켜 한 번만 다시 보냈습니다. 화면 조회가
+몰리는 배포는 클라이언트가 `429` 를 더 오래(약 30 초) 다시 보내도록 권합니다. 그렇게 다시 보낼 때의 결과는 재지 않았습니다.
+
+**마이그레이션** — 없음. 롤백 안전(이미지 `0.1.41` 으로 되돌리면 1 ~ 6 이 이전으로 돌아갑니다). 이 판에서 `a/b` 와 `a_b` 처럼 겹치는
+이름의 버전을 함께 만들었고 그중 하나만 sealed 라면, 되돌린 뒤 `0.1.41` 은 남은 draft 쪽의 seal 을 `409` `seal_key_collision` 으로
+막습니다(데이터는 그대로입니다 — 되돌린 동안에는 그 버전을 다른 이름으로 fork 해 seal 합니다).
+**설정 키** — 하나 늘었습니다. `explorer.heavyReadStatementTimeoutSecs`(비우면 이미지 기본 290, `30` ~ `86400` 밖이면 기동 실패). **앞단
+프록시의 읽기 시한보다 조금 짧게 잡습니다.** 기본 290 초는 앞단 300 초를 전제로 한 값이라, 앞단이 그보다 짧으면 이 값을 그 아래로
+내립니다(길면 프록시가 먼저 `504` 로 끊고 그 DB 문장은 끝날 때까지 자리를 쥡니다).
+**호환성** — `0.1.41` 파드와 섞여 돌아도 됩니다(스키마가 같습니다). 교체 동안 옛 파드는 1 ~ 6 없이 답합니다(풀 고갈은 `500`, `a/b` · `a_b` 겹침은 `409`). 웹 클라이언트는 새 응답
+(`429` `read_busy` · `503` `read_timed_out` · `503` `db_busy`)을 다루는 판과 함께 올립니다. SDK 는 `0.1.33` 을 권합니다 — `db_busy` 를
+`Retry-After` 를 지켜 다시 보내고 `read_busy` 를 600 초까지 기다립니다. `0.1.32` 이하도 동작하지만 `read_busy` 는 다른 `429` 처럼
+8 회만 다시 보내고 `db_busy` 는 다시 보내지 않습니다.
+**운영 조치** — 다섯입니다.
+- **DB 연결 수가 늘어납니다.** 파드 하나가 `2 × maxConnections + 4`(기본 36) 개까지 엽니다(`0.1.41` 은 `maxConnections + 1`, 기본 17).
+  롤링 교체 중 늘어나는 파드까지 더해 `(교체 중 최대 파드 수) × (2 × maxConnections + 4)` 가 PostgreSQL `max_connections` 안이어야 하고,
+  DB 역할의 연결 상한(`rolconnlimit`)이 있으면 그것도 같습니다. 기동 로그 `db_connections_per_pod` 가 파드 하나의 값이고, 그 값이
+  PostgreSQL `max_connections` 의 절반을 넘으면 경고 한 줄을 남깁니다(기동은 계속합니다).
+- **nexus 와 PostgreSQL 사이는 직접 연결이거나 startup parameter `options` 를 전달하는 풀러여야 합니다.** 전용 풀의 문장 시한을
+  `options=-c statement_timeout=...` 로 보냅니다. `options` 를 거절하는 풀러면 **기동이 실패합니다**(`무거운 읽기 풀(<이름>)의 커넥션을
+  열지 못했다`) — PgBouncer 는 추적하지 않는 startup parameter 를 거절하는 것이 기본이므로 올리기 전에 풀러 설정을 확인합니다.
+  `options` 를 버리는 풀러(PgBouncer 의 `ignore_startup_parameters` 에 `options` 를 넣은 경우 등)면 시한이 걸리지 않고 기동 때 경고 한 줄
+  `무거운 읽기 풀의 문장 시한을 확인하지 못했다` 를 남깁니다. 이 값은 DB 역할의 `ALTER ROLE ... SET
+  statement_timeout` 보다 우선하며 두 전용 풀에만 해당합니다.
+- 새 지표 아홉: `nexus_heavy_read_permits_total` · `_available`, `nexus_heavy_read_rejected_total{endpoint}`(대상 라우트 템플릿 아홉과
+  `other`, 모두 `0` 부터), `nexus_sidebar_counts_skipped_total`, `nexus_db_heavy_pool_connections` · `_idle_connections`,
+  `nexus_db_sidebar_pool_connections` · `_idle_connections`, `nexus_db_heavy_pool_acquire_timeouts_total`. 기존
+  `nexus_db_pool_acquire_timeouts_total` 은 그대로 워크로드 풀만 셉니다 — 전용 풀의 획득 시한은 새 카운터가 셉니다.
+- `deleted-sample-index` 를 부르는 Job · 스크립트가 있으면 위 5 처럼 바꿉니다.
+- 되돌릴 때는 `image.tag` 를 `0.1.41` 로 바꿉니다.
+
 ## 0.3.35
 
 image: `int2jieun/nexus-server:0.1.40` → `int2jieun/nexus-server:0.1.41`
@@ -545,7 +612,7 @@ digest: `sha256:e8ef4c61380c97f4d8683f5a09ae824de872aee4e528501459fc4a575df72f7e
   `autovacuum_analyze_scale_factor = 0.01`) — 대량 사본 쓰기 직후 통계가 비어 계획이 나빠지지 않게 합니다.
 - **예상 소요시간** — 행 수와 무관하게 표 생성만입니다(수 초 이내, 샘플 150 만 DB 에서 56 ms).
 - **롤백** — 사본·관측이 생긴 뒤에는 데이터를 잃습니다. 절차와 SQL 은 차트 README
-  [되돌리기 › 039 가 적용된 DB](https://github.com/int2nexus/cas-server/blob/nexus-server-0.3.35/charts/nexus-server/README.md#039-가-적용된-db) 이고, **파드를 0 개로 내린 뒤** SQL 을 돌리고 이전 판 리비전으로
+  [되돌리기 › 039 가 적용된 DB](https://github.com/int2nexus/cas-server/blob/nexus-server-0.3.36/charts/nexus-server/README.md#039-가-적용된-db) 이고, **파드를 0 개로 내린 뒤** SQL 을 돌리고 이전 판 리비전으로
   `helm rollback` 합니다(파드를 0 개로 내리므로 rollback 전에 Recreate 로 바꿀 필요는 없습니다. helm 4 면 rollback 뒤 README 되돌리기 4 대로 RollingUpdate 로
   되돌립니다). 파드가 떠 있는 채 SQL 을 돌리면 그 파드가 재시작하며
   039 를 다시 적용합니다. `0.1.33` ~ `0.1.36` 으로 되돌릴 때는 039 만 걷습니다. 잃는 것과 미리 떠 둘 것(사본 표 내보내기)은 그 절에

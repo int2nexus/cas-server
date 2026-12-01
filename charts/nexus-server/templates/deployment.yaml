@@ -199,6 +199,18 @@ spec:
               value: "false"
             {{- end }}
             {{- end }}
+            {{- /* maxAttempts 와 같은 규칙 — 빈 문자열만 "설정 안 함"이고 30~86400 밖은 서버가 기동을 거부하게 흘려보낸다. */}}
+            {{- $heavyTimeout := "" }}
+            {{- if .Values.explorer }}{{- $heavyTimeout = .Values.explorer.heavyReadStatementTimeoutSecs }}{{- end }}
+            {{- if kindIs "float64" $heavyTimeout }}
+            {{- if eq $heavyTimeout (floor $heavyTimeout) }}
+            {{- $heavyTimeout = int64 $heavyTimeout }}
+            {{- end }}
+            {{- end }}
+            {{- if and (not (kindIs "invalid" $heavyTimeout)) (ne ($heavyTimeout | toString) "") }}
+            - name: NEXUS__EXPLORER__HEAVY_READ_STATEMENT_TIMEOUT_SECS
+              value: {{ $heavyTimeout | quote }}
+            {{- end }}
             {{- if .Values.cvat.baseUrl }}
             {{- /* baseUrl이 있을 때만 주입한다. 빈 값이라도 넣으면 cvat 섹션이 생겨,
                    CvatConfig에 serde default가 없는 구 이미지(≤ 0.1.0)가 기동에 실패한다. */}}
