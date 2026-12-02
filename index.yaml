@@ -463,6 +463,16 @@ entries:
     version: 0.1.0
   nexus-client:
   - apiVersion: v2
+    appVersion: 0.1.29
+    created: "2026-12-02T07:47:50.432284623Z"
+    description: Nexus 웹 UI
+    digest: 00ae30eefef76487a529ef7f681d3e0a4f95f1432c146c60a1cb70fca55bb2f0
+    name: nexus-client
+    type: application
+    urls:
+    - https://github.com/int2nexus/cas-server/releases/download/nexus-client-0.1.27/nexus-client-0.1.27.tgz
+    version: 0.1.27
+  - apiVersion: v2
     appVersion: 0.1.28
     created: "2026-11-24T06:11:04.42841699Z"
     description: Nexus 웹 UI
@@ -1213,4 +1223,4 @@ entries:
     urls:
     - https://github.com/int2nexus/cas-server/releases/download/nexus-server-0.0.1/nexus-server-0.0.1.tgz
     version: 0.0.1
-generated: "2026-12-01T06:58:04.725307881Z"
+generated: "2026-12-02T07:47:50.432796463Z"
