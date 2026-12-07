@@ -982,6 +982,8 @@ curl -s "http://localhost:8080/_api/gc/history" -H "Authorization: Bearer $GC_TO
 
 실행된 단계는 완료 로그의 `phases` 필드에 남습니다. `deleted_blobs=0`이 회수할 대상이
 없어서인지 해당 단계를 돌리지 않아서인지 이 필드로 구분할 수 있습니다.
+요청한 단계와 다를 수 있습니다 — 저장소 삭제가 3 묶음 연속 실패해 멈춘 실행(`cas_gc_last_halted`
+가 `1`)에서는 `blobs` 를 끝까지 훑지 못한 `sweep` 이 빠지고, `sweep` 만 요청했다면 빈 값입니다.
 
 Helm 으로 배포하셨다면 **기본값은 CronJob 하나가 넷을 다 도는 것**입니다
 (`gc.phases: "multipart,orphan,purge,sweep"` · `gc.fullSweep.enabled: false`). `sweep` 이
@@ -1152,8 +1154,8 @@ curl -s http://localhost:8080/_internal/metrics \
 (특히 `cas_db_pool_*` 가 어느 풀을 보고하는지), 그리고 각 시리즈가 나타나는 시점은 차트
 README 의 "메트릭 스크레이프" 절에 표로 정리했습니다.
 `cas_gc_last_*` 안에서는 라벨 유무가 갈립니다 — `ran_at_seconds`·`duration_ms`·`reclaimed_blobs`
-**셋**에 `phase` 가 붙고, **`cas_gc_last_status` 와 `cas_gc_last_errors` 에는 라벨이
-없습니다.** 같은 엔드포인트에
+**셋**에 `phase` 가 붙고, **`cas_gc_last_status` · `cas_gc_last_errors` · `cas_gc_last_halted` 에는
+라벨이 없습니다.** 같은 엔드포인트에
 `axum_http_*` 3종이 함께 나오고, `axum_http_requests_total` 과 `_duration_seconds` 는
 `endpoint`/`method`/`status` 를, **`axum_http_requests_pending` 은 `endpoint`/`method` 만**
 답니다.

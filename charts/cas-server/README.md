@@ -5,9 +5,9 @@ HTTP API를 제공한다.
 
 ## 문서
 
-- [아키텍처](https://github.com/int2nexus/cas-server/blob/cas-server-0.1.45/charts/cas-server/docs/architecture.md)
+- [아키텍처](https://github.com/int2nexus/cas-server/blob/cas-server-0.1.46/charts/cas-server/docs/architecture.md)
   — 스토리지 모델(CAS·dedup·GC), 백엔드 구성, S3 호환 API 명세, 에러 코드
-- [사용법](https://github.com/int2nexus/cas-server/blob/cas-server-0.1.45/charts/cas-server/docs/usage.md)
+- [사용법](https://github.com/int2nexus/cas-server/blob/cas-server-0.1.46/charts/cas-server/docs/usage.md)
   — 배포 절차, 웹 UI 키 관리, AWS CLI/boto3 예제, 내부 API
 - [변경 이력](CHANGELOG.md)
   — 버전별 동작 변경·마이그레이션·설정 키. 각 항목은 해당 GitHub Release 본문과 동일하다
@@ -49,7 +49,7 @@ kubectl apply -f sealed-secret.yaml -n <namespace>
 배포에서 그 값이 없으면 스크레이프가 `401`** 이다. 용도는 [메트릭 스크레이프](#메트릭-스크레이프) 참고.
 
 `useExternalSecret: true`(기본값)면 Secret 의 `auth-secret-master-key` 를, `false` 면 `secrets.secretMasterKey` 를 비우면 NoAuth 모드(인증 없음, 내부망 전용)로 동작한다. 상세 절차와 값 교체
-방법은 [`examples/sealed-secret.yaml`](https://github.com/int2nexus/cas-server/blob/cas-server-0.1.45/charts/cas-server/examples/sealed-secret.yaml) 참고.
+방법은 [`examples/sealed-secret.yaml`](https://github.com/int2nexus/cas-server/blob/cas-server-0.1.46/charts/cas-server/examples/sealed-secret.yaml) 참고.
 
 ## 설치
 
@@ -57,7 +57,7 @@ kubectl apply -f sealed-secret.yaml -n <namespace>
 helm install cas-server int2nexus/cas-server -n <namespace> -f values-prod.yaml
 ```
 
-`values-prod.yaml`은 직접 작성하거나 [`examples/values-prod.yaml`](https://github.com/int2nexus/cas-server/blob/cas-server-0.1.45/charts/cas-server/examples/values-prod.yaml)을
+`values-prod.yaml`은 직접 작성하거나 [`examples/values-prod.yaml`](https://github.com/int2nexus/cas-server/blob/cas-server-0.1.46/charts/cas-server/examples/values-prod.yaml)을
 내려받아 값을 채운 뒤 사용하세요(이 레포를 clone했다면 `charts/cas-server/examples/values-prod.yaml`).
 
 ### S3 / MinIO 모드 values 예시
@@ -101,7 +101,7 @@ storage:
 예외 셋을 알아 두십시오.
 
 - **`/_api/*` 중 인가를 보지 않는 것은 `HEAD /_api/blobs/{hash}` 와 `/_api/whoami`
-  둘뿐입니다.** 앞은 업로드 전 중복 확인 경로라([사용법](https://github.com/int2nexus/cas-server/blob/cas-server-0.1.45/charts/cas-server/docs/usage.md) 의 「블롭 dedup 사전 확인」), 뒤는 주체
+  둘뿐입니다.** 앞은 업로드 전 중복 확인 경로라([사용법](https://github.com/int2nexus/cas-server/blob/cas-server-0.1.46/charts/cas-server/docs/usage.md) 의 「블롭 dedup 사전 확인」), 뒤는 주체
   자신의 권한을 비추는 것이라 그렇습니다. `HEAD` 와 같은 경로의 `GET` 은 `ListBuckets` 를
   요구합니다 — 응답의 `references` 가 그 내용을 참조하는 모든 버킷·키를 싣기 때문입니다.
   `/_api/*` 전체에 인가가 걸리는 것은 **이미지 `0.1.28` 이상**입니다. 그 이하에서는 유효한
@@ -250,11 +250,12 @@ kubectl rollout restart -n <namespace> deploy/<fullname>   # 릴리스명이 아
 | `cas_gc_deleted_blobs_total` | counter | 건수 | 이미지 `0.1.26` 이상에서 기동 직후 `0` 으로 나옵니다. 그 미만은 GC 가 한 번 돌아야 등록됐습니다 |
 | `cas_gc_freed_bytes_total` | counter | 바이트 | 〃 |
 | `cas_anonymous_get_total` | counter | 건수 | **`reason`·`cause` 라벨이 붙습니다.** `reason` 은 `unsigned` · `signed_valid` · `signed_invalid`, `cause` 는 `signed_invalid` 의 원인을 한 겹 더 가릅니다(나머지 둘은 `none`). `anonymousGet` 을 끄기 전에 깨질 소비자를 세는 값입니다 (아래 참고). `reason` 은 이미지 `0.1.24`, `cause` 는 `0.1.25` 이상 |
-| `cas_gc_last_ran_at_seconds{phase}` | gauge | 유닉스 초 | 그 단계를 포함한 마지막 성공 실행의 시각. **파드가 재기동해도 남습니다**(기동 시 이력에서 되살립니다). 이미지 `0.1.25` 이상 — 다만 `0.1.25` 는 그 버전으로 올린 **직후의 재기동**에서 복원하지 못했습니다(이전 이력에 단계 축이 없습니다). `0.1.26` 이 그 행들도 되살립니다 |
+| `cas_gc_last_ran_at_seconds{phase}` | gauge | 유닉스 초 | 그 단계를 포함한 마지막 성공 실행의 시각. **파드가 재기동해도 남습니다**(기동 시 이력에서 되살립니다). `sweep` 은 `blobs` 를 끝까지 훑은 실행만 셉니다 — 아래 `cas_gc_last_halted` 의 멈춤으로 건너뛰었거나 도중에 끝난 `sweep` 은 이 값을 바꾸지 않습니다. 이미지 `0.1.25` 이상 — 다만 `0.1.25` 는 그 버전으로 올린 **직후의 재기동**에서 복원하지 못했습니다(이전 이력에 단계 축이 없습니다). `0.1.26` 이 그 행들도 되살립니다 |
 | `cas_gc_last_duration_ms{phase}` | gauge | ms | 마지막 실행의 단계별 소요. 재기동 뒤 첫 실행까지 값이 없습니다 |
 | `cas_gc_last_reclaimed_blobs{phase}` | gauge | 건수 | 그 단계가 회수한 blob 수. `orphan`·`sweep` 에만 나갑니다. **`sweep` 쪽이 후보 등록 누락을 보는 값입니다** |
 | `cas_gc_last_status` | gauge | — | `0`=성공 `1`=**실행** 실패 `2`=실행 중. 항목 몇 건이 실패한 실행은 `0` 입니다 — 그 수는 `cas_gc_last_errors` 입니다 (이미지 `0.1.26` 이상). `0.1.25` 이하에서는 `errors > 0` 인 실행도 `1` 이었습니다 |
 | `cas_gc_last_errors` | gauge | 건수 | 마지막 실행이 회수하지 못한 **항목** 수. **이미지 `0.1.26` 에서 새로 생겼습니다** — 그 미만에는 이 지표가 없습니다. 같은 값이 `GET /_api/gc/last-result`·`/history` 의 `errors` 필드로도 나가며, 그 계수가 `0.1.26` 에서 양방향으로 바뀌었습니다(같은 blob 이 두 단계에서 실패해도 1, 그리고 회수 직전 재확인 실패를 새로 셉니다 — CHANGELOG `0.1.33` 절). **재기동 뒤 첫 GC 실행까지 시리즈가 없습니다** |
+| `cas_gc_last_halted` | gauge | — | `1` 이면 마지막 실행이 저장소 삭제를 멈췄습니다 — 저장소에 보낸 삭제가 하나도 성공하지 못한 묶음(1,000 개)이 3 번 이어진 경우로, 경고 로그 `GC: 저장소 삭제가 3 묶음 연속 실패` 가 함께 남습니다. 지우지 못한 blob 은 다음 실행이 다시 다루고, 그 수는 `cas_gc_last_errors` 에 있습니다. 멈추지 않은 실행과 실패로 끝난 실행은 `0` 입니다. `cas_gc_last_errors` 가 `0` 이 아닐 때 「일부 실패」와 「멈추고 나머지를 넘김」을 이 값으로 가릅니다. **재기동 뒤 첫 GC 실행까지 시리즈가 없습니다** (이미지 `0.1.39` 이상) |
 | `cas_gc_candidates` / `cas_gc_candidate_bytes` | gauge | 건수 / 바이트 | 회수 후보 큐. GC 실행이 끝난 시점의 값이라 `orphan` 이 큐를 비운 직후를 가리킵니다 |
 | `cas_authn_fail_total{plane,reason}` | counter | 건수 | **인증에 실패한 요청.** `plane` 은 `s3` · `admin` · `gc`, `reason` 은 `no_credentials` · `unknown_key` · `key_inactive` · `key_expired` · `key_is_template` · `secret_undecryptable` · `malformed_header` · `clock_skew` · `presigned_expired` · `signature_mismatch` · `missing_payload_hash` · `other`. **어느 설정에도 딸리지 않습니다** — `anonymousGet` 을 내린 뒤 남은 `403` 의 원인을 가르는 지표가 이것입니다 (이미지 `0.1.30` 이상, 아래 참고) |
 | `cas_authz_deny_total{action}` | counter | 건수 | **정책이 막은 요청.** 인증은 통과했고 그 키에 그 액션이 없는 경우입니다. 와이어에서는 위와 똑같은 `403` 이라, 이 축이 없으면 「자격증명을 고칠 일」과 「정책을 넓힐 일」이 한 숫자가 됩니다 (이미지 `0.1.30` 이상) |
@@ -262,7 +263,7 @@ kubectl rollout restart -n <namespace> deploy/<fullname>   # 릴리스명이 아
 | `cas_sts_reject_total{reason}` | counter | 건수 | STS 거절. `reason` 은 `invalid_token` · `expired_token` · `no_mapping` · `template_unusable` · `idp_unavailable` · `validation`. 〃 |
 | `cas_integrity_mismatch_total{source}` | counter | 건수 | 선언 체크섬과 받은 바이트가 다른 건수. `source` 는 `content_sha256` · `trailer_checksum`(바이트가 어긋남) · `trailer_protocol`(`x-amz-trailer` 선언을 어김). **`config.integrityCheck` 가 `off` 가 아닌 배포에만 나옵니다** (이미지 `0.1.29` 이상). `log` 에서 이 값이 곧 `enforce` 의 예상 거절 건수입니다 — 요청당 한 번만 셉니다 |
 | `cas_integrity_unchecked_total{algo,form}` | counter | 건수 | 체크섬이 왔는데 **대조하지 못한** 건수. `algo` 는 `sha1` · `other` 등 닫힌 집합이고 `form` 은 `trailer` · `header` 입니다. **여기 잡히는 것은 거절되지 않습니다** — 거절되는 것은 위의 `cas_integrity_mismatch_total` 입니다. 0 이 아니면 그만큼이 무검사로 통과하고 있습니다 |
-| `cas_mpu_complete_total{result}` | counter | 건수 | 멀티파트 Complete 의 조립 결과. `result` 는 `ok` 또는 실패한 S3 오류 코드(`InternalError` · `SlowDown` · `ServiceUnavailable` · `InvalidPart` · `InvalidDigest` 등 열린 집합 — 실패 경보는 `result!="ok"` 로 거십시오)이며, 클라이언트가 받는 `<Error>` 본문의 코드는 `InternalError` 또는 `SlowDown` 뿐이라 라벨과 다를 수 있습니다. **`200` 본문의 `<Error>` 는 HTTP 지표에 성공으로 잡히므로 실패는 이 지표로 봅니다.** 헤더 전 오류(`400`·`404`·`503`)와 Abort 쪽 `SlowDown` 은 세지 않습니다. 헤더 뒤 실패는 요청 로그의 응답 줄에도 헤더 시점의 `200` 으로 남습니다([아키텍처 6장](https://github.com/int2nexus/cas-server/blob/cas-server-0.1.45/charts/cas-server/docs/architecture.md#6-에러-코드-및-대응)) (이미지 `0.1.37` 이상) |
+| `cas_mpu_complete_total{result}` | counter | 건수 | 멀티파트 Complete 의 조립 결과. `result` 는 `ok` 또는 실패한 S3 오류 코드(`InternalError` · `SlowDown` · `ServiceUnavailable` · `InvalidPart` · `InvalidDigest` 등 열린 집합 — 실패 경보는 `result!="ok"` 로 거십시오)이며, 클라이언트가 받는 `<Error>` 본문의 코드는 `InternalError` 또는 `SlowDown` 뿐이라 라벨과 다를 수 있습니다. **`200` 본문의 `<Error>` 는 HTTP 지표에 성공으로 잡히므로 실패는 이 지표로 봅니다.** 헤더 전 오류(`400`·`404`·`503`)와 Abort 쪽 `SlowDown` 은 세지 않습니다. 헤더 뒤 실패는 요청 로그의 응답 줄에도 헤더 시점의 `200` 으로 남습니다([아키텍처 6장](https://github.com/int2nexus/cas-server/blob/cas-server-0.1.46/charts/cas-server/docs/architecture.md#6-에러-코드-및-대응)) (이미지 `0.1.37` 이상) |
 | `cas_mpu_complete_seconds` | histogram | 초 | 조립에 걸린 시간 (〃) |
 | `cas_mpu_complete_running` | gauge | 건수 | 진행 중인 조립 작업 수. 클라이언트가 끊겨도 조립은 끝날 때까지 셉니다 (〃) |
 | `cas_mpu_hash_combine_total{result}` | counter | 건수 | 조립 해시를 파트별 계산값으로 합친 결과와 실제 조립 결과의 대조. **대조만 하고 저장에는 쓰지 않습니다.** `match` · `mismatch` · `ineligible`(합칠 수 없는 파트 구성 — 파트가 둘 이상이고, 마지막을 뺀 파트가 모두 같은 2 의 거듭제곱 KiB 크기이며, 마지막 파트가 그 크기 이하여야 합니다. AWS CLI·boto3 기본 8 MiB 는 해당하고 5 MiB 는 아닙니다. 저장소가 파트 메타데이터를 거절한 경우도 여기입니다). 이 대조를 위해 S3 모드의 파트 객체에는 사용자 메타데이터 `x-amz-meta-cas-cv`·`x-amz-meta-cas-cv-offset`·`x-amz-meta-cas-part-hash` 가 붙고, 로컬 모드는 파트 옆에 `part_N.cv` 파일이 생깁니다. `mismatch` 는 `0` 이어야 합니다 — 오르면 경고 로그 `조립 해시 합치기 불일치` 의 `upload_id` 와 함께 알려 주십시오 (이미지 `0.1.37` 이상) |
@@ -285,7 +286,7 @@ kubectl rollout restart -n <namespace> deploy/<fullname>   # 릴리스명이 아
 | `cas_authn_fail_total{plane,reason}` · `cas_authz_deny_total{action}` | 이미지 `0.1.30` 이상이면 기동 직후. **어느 설정에서도 나옵니다** | 걸어도 됩니다. 이 둘은 설정을 따르지 않으므로 부재는 「그 이미지 미만이거나 서버가 이상하다」는 뜻입니다 |
 | ~~`cas_sigv4_payload_hash_fallback_total{plane}`~~ | 이미지 `0.1.30` 에만 있었습니다. `0.1.31` 부터 **나오지 않습니다** | **걸어 둔 `absent()` 룰을 지우십시오** — 지우지 않으면 영원히 발화합니다. 그 자리는 `cas_authn_fail_total{reason="missing_payload_hash"}` 입니다 |
 | `cas_gc_last_ran_at_seconds{phase}` | 기동 시 이력에서 복원 | 걸어도 됩니다. **GC 정지를 보는 알림은 이 값으로 겁니다** |
-| `cas_gc_last_duration_ms{phase}` · `cas_gc_last_reclaimed_blobs{phase}` · `cas_gc_last_status` · `cas_gc_last_errors` | **재기동 뒤 첫 GC 실행까지 없습니다** | **걸지 마십시오** — 재기동마다 울립니다 |
+| `cas_gc_last_duration_ms{phase}` · `cas_gc_last_reclaimed_blobs{phase}` · `cas_gc_last_status` · `cas_gc_last_errors` · `cas_gc_last_halted` | **재기동 뒤 첫 GC 실행까지 없습니다** | **걸지 마십시오** — 재기동마다 울립니다 |
 | `cas_gc_candidates` · `cas_gc_candidate_bytes` | 첫 GC 실행 뒤 | **걸지 마십시오** — 같은 이유 |
 | `cas_sts_issue_total` · `cas_sts_reject_total` | STS 를 켠 배포에서 기동 직후 | 켠 배포에만 걸으십시오. `auth.oidc.issuers` 가 비었거나 auth 를 켜지 않으면 **시리즈가 없습니다** |
 | `cas_integrity_mismatch_total{source}` | `config.integrityCheck` 가 `off` 가 아니고 이미지 `0.1.29` 이상이면 기동 직후 | 걸어도 됩니다. **시리즈의 부재가 「대조가 꺼져 있다」이므로 `absent()` 로 그것을 잡습니다** |
@@ -305,8 +306,8 @@ kubectl rollout restart -n <namespace> deploy/<fullname>   # 릴리스명이 아
 
 각 `cas_*` 의 라벨은 위 표에 적었습니다. **`cas_gc_last_*` 안에서 갈리는 것만 주의하십시오** —
 `phase` 가 붙는 것은 `cas_gc_last_ran_at_seconds` · `cas_gc_last_duration_ms` ·
-`cas_gc_last_reclaimed_blobs` 셋이고, **`cas_gc_last_status` 와 `cas_gc_last_errors` 에는
-라벨이 없습니다**(실행 단위 값이라 단계로 갈리지 않습니다). 그 둘에 `sum by (phase)` 를
+`cas_gc_last_reclaimed_blobs` 셋이고, **`cas_gc_last_status` · `cas_gc_last_errors` ·
+`cas_gc_last_halted` 에는 라벨이 없습니다**(실행 단위 값이라 단계로 갈리지 않습니다). 그 둘에 `sum by (phase)` 를
 쓰면 빈 라벨이 나옵니다.
 
 같은 엔드포인트에 `axum_http_requests_total` · `axum_http_requests_duration_seconds` ·
@@ -581,7 +582,7 @@ DB 도 타지 않습니다. 그 이전 이미지에서는 `blobs` 전량을 안�
 
 주기는 데이터 크기가 아니라 **회수 대상이 쌓이는 속도**로 정하십시오. 스캔 비용은 회수할
 blob 이 0건이든 수천 건이든 같습니다. 판단 기준과 미루는 비용 계산은
-[docs/usage.md](https://github.com/int2nexus/cas-server/blob/cas-server-0.1.45/charts/cas-server/docs/usage.md) 의 "주기를 정하는 기준" 을 참고하십시오.
+[docs/usage.md](https://github.com/int2nexus/cas-server/blob/cas-server-0.1.46/charts/cas-server/docs/usage.md) 의 "주기를 정하는 기준" 을 참고하십시오.
 
 `gc.phases` 는 이미지 `0.1.20` 이상이 해석합니다. **`sweep` 은 `0.1.25` 이상**이라,
 `0.1.20`~`0.1.24` 에 보내면 서버가 `400` 으로 거절하고 그 Job 이 실패합니다.
