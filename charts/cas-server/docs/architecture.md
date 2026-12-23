@@ -196,10 +196,15 @@ GET /{버킷}/{키}
 - 파일 내용을 스트리밍으로 반환합니다.
 - `Range` 헤더를 사용한 부분 다운로드를 지원합니다.
 - `HEAD /{버킷}/{키}` 로 파일 존재 여부·메타데이터만 확인할 수 있습니다.
+- 응답에 `X-Content-Type-Options: nosniff` 를 싣고, `Content-Type` 이 `application/pdf` 가 아니면
+  `Content-Security-Policy: sandbox` 도 싣습니다. 브라우저에서 객체 주소로 HTML·SVG 를 직접 열면 그 안의
+  스크립트가 돌지 않습니다.
+- 다른 주소의 웹 화면이 `<img>` 로 띄울 이미지는 `image/*` 로 올리십시오. HTML·XML·JSON·`text/plain` 타입으로
+  올린 이미지는 브라우저가 막습니다.
 
 **Presigned URL**:
 
-서명된 임시 URL을 발급하면, 별도 인증 없이 제한된 시간 동안 작업을 수행할 수 있습니다. 유효 시간은 초 단위로 지정합니다.
+서명된 임시 URL을 발급하면, 별도 인증 없이 제한된 시간 동안 작업을 수행할 수 있습니다. 유효 시간은 초 단위로 지정하고 7 일(604800 초)까지입니다.
 
 | 용도 | 메서드 | 설명 |
 |------|--------|------|
@@ -208,7 +213,8 @@ GET /{버킷}/{키}
 | 오브젝트 삭제 위임 | `DELETE` | SDK의 `generate_presigned_url("delete_object")`로 생성 |
 
 서명에는 발급 시 지정한 메서드·경로·유효기간이 포함됩니다. 만료된 URL 은 `403 AccessDenied`,
-메서드나 경로가 다른 요청은 `403 SignatureDoesNotMatch` 입니다.
+메서드나 경로가 다른 요청은 `403 SignatureDoesNotMatch`, 유효 시간이 7 일을 넘는 URL 은
+`400 AuthorizationQueryParametersError` 입니다.
 
 > **`auth.anonymousGet: true`(차트 기본값) 인 배포에서는 `GET`·`HEAD` presigned URL 의
 > 만료와 서명이 강제되지 않습니다.** 그 배포에서 `GET`/`HEAD /{버킷}/{키}` 는 익명 분기로
@@ -570,6 +576,7 @@ CronJob 은 그대로 동작합니다.
 | 400 | `InvalidPartOrder` | Complete 의 파트 번호가 오름차순이 아님 |
 | 400 | `MalformedXML` | Complete 의 파트 목록이 비었거나 `Part` 에 `PartNumber` 가 없음 |
 | 400 | `AuthorizationHeaderMalformed` | Authorization 헤더/presigned 쿼리 형식 오류 — 서명을 계산할 수조차 없음. `service` 가 `s3` 가 아닌 경우도 여기입니다 |
+| 400 | `AuthorizationQueryParametersError` | presigned URL 의 `X-Amz-Expires` 가 0 ~ 604800(7 일) 밖임 |
 | 400 | `InvalidRequest` | 헤더 서명인데 `x-amz-content-sha256` 이 없거나 값이 비었음 (이미지 `0.1.31` 이상). presigned 는 규격상 그 헤더가 없는 것이 정상이라 해당 없습니다 |
 | 400 | `IncompleteBody` | `aws-chunked` 요청의 본문이 `x-amz-decoded-content-length` 로 선언한 길이보다 짧음 |
 | 400 | `XAmzContentSHA256Mismatch` | 서명된 `x-amz-content-sha256` 과 받은 바이트가 다름. **`config.integrityCheck: enforce` 에서만 납니다** (이미지 `0.1.29` 이상) |
@@ -579,7 +586,7 @@ CronJob 은 그대로 동작합니다.
 | 403 | `AccessDenied` | 자격증명이 없거나, 해당 작업 권한이 없거나, presigned URL 이 만료됨 |
 | 403 | `InvalidAccessKeyId` | 그런 액세스 키가 없음 (비활성·유효기간 만료 포함) |
 | 403 | `SignatureDoesNotMatch` | 서명 불일치 — 시크릿 값을 확인 |
-| 403 | `RequestTimeTooSkewed` | 요청 시각이 서버 시각과 15분 이상 차이 (헤더 인증 경로에만 해당) |
+| 403 | `RequestTimeTooSkewed` | 요청 시각이 서버 시각과 15분 넘게 차이. presigned URL 은 `X-Amz-Date` 가 15분 넘게 미래일 때만 해당합니다 |
 | 404 | `NoSuchBucket` | 버킷 없음. `HEAD /{버킷}` 은 본문 없는 `404` 입니다(이미지 `0.1.37` 이상). 목록 `GET` 은 없는 버킷에도 빈 `200` 입니다(5.4) |
 | 404 | `NoSuchKey` | 오브젝트 없음. 인증을 통과한 요청이 등록되지 않은 `/_api/*` 경로를 부른 경우도 이 코드입니다 |
 | 404 | `NoSuchUpload` | 멀티파트 업로드 ID 없음. 경로의 버킷·키가 그 업로드의 것과 다른 경우, 그리고 조립이 성공한 업로드에 대한 Abort 도 이 코드입니다 (Complete·Abort 모두) |
@@ -589,6 +596,7 @@ CronJob 은 그대로 동작합니다.
 | 409 | `Conflict` | 같은 `(issuer, subject)` 의 STS 신원 매핑이 이미 있음. 매니페스트를 재적용하는 구성이면 이 코드를 정상으로 다루십시오 |
 | 409 | `GcAlreadyRunning` | GC 가 이미 실행 중. 이미지 `0.1.26` 이상에서는 **다른 파드가 락을 쥐고 있어 이 호출이 아무것도 시작하지 못한 경우**도 이 코드입니다 (그 미만은 `202` 였습니다) |
 | 412 | `PreconditionFailed` | `If-None-Match: *` 인데 객체가 이미 있음 |
+| 413 | `EntityTooLarge` | Complete 의 본문이 8 MiB, `PutBucketVersioning` 의 본문이 64 KiB 를 넘음 |
 | 413 | — | `config.maxUploadSizeBytes` 초과. 본문은 XML 이 아니라 `length limit exceeded` 문자열입니다 |
 | 500 | `InternalError` | 서버 내부 오류 (DB 오류 포함) |
 | 501 | `NotImplemented` | 지원하지 않는 파라미터 조합 (예: ListObjectVersions + delimiter), 또는 객체 `PUT`·`DELETE`·버킷 `DELETE` 에 붙은 지원하지 않는 S3 서브리소스 (5.4 「지원하지 않는 S3 API」) |
@@ -624,6 +632,7 @@ WARN cas_server::auth::middleware: authn fail path=/ reason="signature_mismatch"
 | `secret_undecryptable` | 저장된 시크릿 복호화 실패 | **서버 문제** — 마스터 키(`secrets.secretMasterKey`)가 바뀌었는지 확인 |
 | `clock_skew` | 요청 시각 차이 초과 | 클라이언트 시각 동기화 |
 | `presigned_expired` | presigned URL 만료 | URL 재발급 |
+| `presigned_expires_too_long` | presigned URL 의 유효 시간이 7 일을 넘음 | 유효 시간을 7 일 이하로 발급. **응답은 `400` 입니다** |
 | `signature_mismatch` | 서명 불일치 | 시크릿 값 확인 |
 | `missing_payload_hash` | 헤더 서명인데 `x-amz-content-sha256` 이 없거나 비어 있음 (이미지 `0.1.31` 이상) | 그 헤더를 싣도록 클라이언트 수정. **응답은 `400` 입니다** |
 | `other` | 인증 처리 자체가 실패 (예: 인증 조회 중 DB 오류) | **서버 문제** — 이 값이 보이면 응답도 `500` 입니다 |

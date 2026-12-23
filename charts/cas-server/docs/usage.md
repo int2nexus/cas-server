@@ -735,7 +735,8 @@ s3.delete_object(Bucket="my-bucket", Key="path/to/file.bin")
 
 ## Presigned URL
 
-인증 없이 일시적으로 접근 가능한 URL을 생성합니다.
+인증 없이 일시적으로 접근 가능한 URL을 생성합니다. 유효 시간은 7 일(604800 초)까지이고, 넘으면
+`400 AuthorizationQueryParametersError` 입니다.
 
 > **`auth.anonymousGet: true`(차트 기본값) 인 배포에서는 `GET`·`HEAD` presigned URL 의
 > 만료와 서명이 강제되지 않습니다.** 그 배포에서 `GET`/`HEAD /{버킷}/{키}` 는 익명 분기로
@@ -976,6 +977,11 @@ curl -s "http://localhost:8080/_api/gc/history" -H "Authorization: Bearer $GC_TO
 >
 > **`dry_run` 은 동기 실행입니다.** `phases=sweep` 을 붙이면 전량 스캔이 요청 안에서 돌아
 > `config.requestTimeoutSecs`(기본 120 초)에 걸립니다. 큰 배포에서 그 스캔은 분 단위입니다.
+
+묶음 삭제 요청이 실패하면 그 묶음을 하나씩 지우고, 그중 하나가 실패하면 나머지를 `orphan`·`sweep` 단계의
+끝으로 미뤄 하나씩 지웁니다. 여기서 3 번 연속 또는 모두 20 번 실패하면 멈추고 남은 것을 다음 실행에 넘깁니다.
+`orphan` 에서 묶음 요청이 실패한 뒤 단건으로도 지우지 못한 blob 은 다음 `orphan` 의 묶음 요청에 넣지 않고 그 끝에
+하나씩 다시 지웁니다. `sweep` 은 `blobs` 전체를 훑으므로 그 blob 도 묶음 요청에 넣습니다.
 
 정의되지 않은 단계 이름은 `400`으로 거절합니다. 조용히 무시하면 오타 하나로 의도한
 단계가 빠진 채 성공한 것처럼 보이기 때문입니다.
