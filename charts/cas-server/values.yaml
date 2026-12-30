@@ -6,19 +6,21 @@
 #
 # ── 문서 ─────────────────────────────────────────────────────────────────────
 #   아키텍처 (스토리지 모델·백엔드·API 명세)
-#     https://github.com/int2nexus/cas-server/blob/cas-server-0.1.47/charts/cas-server/docs/architecture.md
+#     https://github.com/int2nexus/cas-server/blob/cas-server-0.1.48/charts/cas-server/docs/architecture.md
 #   사용법 (배포·키 관리·AWS CLI/boto3 예제)
-#     https://github.com/int2nexus/cas-server/blob/cas-server-0.1.47/charts/cas-server/docs/usage.md
+#     https://github.com/int2nexus/cas-server/blob/cas-server-0.1.48/charts/cas-server/docs/usage.md
 #   차트 README
-#     https://github.com/int2nexus/cas-server/blob/cas-server-0.1.47/charts/cas-server/README.md
+#     https://github.com/int2nexus/cas-server/blob/cas-server-0.1.48/charts/cas-server/README.md
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── 이미지 ────────────────────────────────────────────────────────────────────
 image:
   repository: int2jieun/cas-server # Docker Hub에 미리 빌드된 이미지 사용
-  # **0.1.28 미만으로는 내릴 수 없다.** 그 버전의 마이그레이션이 DB 에 적용되고 나면
-  # 이전 이미지가 _sqlx_migrations 대조에서 기동을 거부한다 — 스키마 호환과 무관하다.
-  # 되돌리려면 업그레이드 전 pg_dump 스냅샷을 복원해야 한다(CHANGELOG 0.1.35).
+  # **0.1.41 미만으로는 내릴 수 없다.** 그 버전의 마이그레이션이 DB 에 적용되고 나면
+  # 이전 이미지가 _sqlx_migrations 대조에서 기동을 거부한다. 그 행을 지워 기동시키면
+  # 새 키에 저장된 객체가 404 가 되므로 지우지 말 것(CHANGELOG 0.1.48).
+  # 문제가 생기면 더 높은 이미지로 올린다. 업그레이드 전 pg_dump 스냅샷을 복원하면 내려갈
+  # 수 있지만 그 뒤에 올린 객체를 잃는다.
   #
   # **STS 를 켠 배포는 내려갈 때 미만료 세션 키를 먼저 폐기해야 한다.** 이전 이미지는
   # 세션 토큰을 대조하지 않으므로, 남겨 두면 최대 12시간 동안 AccessKeyId+Secret
@@ -33,7 +35,7 @@ image:
   #  - 해시별 쓰기 락 테이블의 즉시 회수. GC 실행 시에만 회수되므로,
   #    gc.enabled: false 배포에서는 유휴 바닥값이 상승한다 (gc 섹션 주석 참고)
   #  - auth.metricsToken. 그 토큰으로 스크레이프하면 401 이 된다
-  tag: "0.1.40"
+  tag: "0.1.41"
   # digest 로 핀하려면 여기에 넣으십시오 (`sha256:...`). 값이 있으면 tag 대신 이것이
   # 쓰이고, 렌더 결과가 `repository@sha256:...` 가 됩니다.
   #
@@ -82,7 +84,8 @@ replicaCount: 1
 # 그 겹침 창에서 두 프로세스가 서로 다른 per-hash 뮤텍스 맵을 잡는다. 위에서
 # replicaCount 를 1로 강제하는 근거가 바로 그 맵의 공유인데, 롤아웃마다 그 근거가
 # 깨지는 셈이다. GC 가 다른 파드에서 커밋 직전인 blob 을 참조 없음으로 오판해
-# 물리 삭제할 수 있다.
+# 물리 삭제할 수 있다. 이미지 0.1.40 이하와 0.1.41 이상이 함께 돌면 저장소가 뒤늦게 처리한 삭제가
+# 새로 올린 파일을 지울 수도 있다.
 #
 # 대가는 롤아웃 중 짧은 중단이다. replicaCount 가 1 이라 노드 재기동만으로도
 # 어차피 생기는 중단이고, durability 를 그 대가로 사는 편이 맞다고 봤다.

@@ -605,7 +605,8 @@ print(resp["ResponseMetadata"]["HTTPHeaders"].get("x-cas-already-existed"))
 > 아래 예시는 `--data-binary` 로 본문을 함께 보냅니다. 서버가 이미 그 블롭을 갖고 있으면
 > 그 본문은 읽히지 않으므로, 전송량까지 줄이시려면 먼저
 > `HEAD /_api/blobs/{hash}`(이 문서 끝의 「블롭 dedup 사전 확인」)로 존재를 확인하고
-> 있으면 본문 없이 보내십시오.
+> 있으면 본문 없이 보내십시오. 본문 없는 PUT 이 `400 InvalidDigest` 이면 기록은 있는데 파일이
+> 없는 것이니 본문을 실어 다시 보내십시오.
 
 이것도 평범한 `PutObject` 입니다 — **`auth.anonymousGet` 은 `GET`/`HEAD` 에만 걸리므로 이
 요청은 서명해야 합니다.** `curl` 은 `--aws-sigv4` 로 직접 서명할 수 있습니다(curl `7.75`
@@ -980,8 +981,8 @@ curl -s "http://localhost:8080/_api/gc/history" -H "Authorization: Bearer $GC_TO
 
 묶음 삭제 요청이 실패하면 그 묶음을 하나씩 지우고, 그중 하나가 실패하면 나머지를 `orphan`·`sweep` 단계의
 끝으로 미뤄 하나씩 지웁니다. 여기서 3 번 연속 또는 모두 20 번 실패하면 멈추고 남은 것을 다음 실행에 넘깁니다.
-`orphan` 에서 묶음 요청이 실패한 뒤 단건으로도 지우지 못한 blob 은 다음 `orphan` 의 묶음 요청에 넣지 않고 그 끝에
-하나씩 다시 지웁니다. `sweep` 은 `blobs` 전체를 훑으므로 그 blob 도 묶음 요청에 넣습니다.
+지우지 못한 blob 은 다음 `orphan`·`sweep` 이 단계의 끝에 다시 지웁니다. 삭제가 실패했어도 파일이 이미 없으면(저장소의
+`HEAD` 가 `404`) 지운 것으로 세고 `errors` 에 넣지 않습니다.
 
 정의되지 않은 단계 이름은 `400`으로 거절합니다. 조용히 무시하면 오타 하나로 의도한
 단계가 빠진 채 성공한 것처럼 보이기 때문입니다.
@@ -1225,10 +1226,28 @@ README 의 "메트릭 스크레이프" 절에 표로 정리했습니다.
 ```bash
 HASH=$(b3sum --no-names file.bin)
 
-# 200 OK → 이미 존재 (업로드 생략 가능)
+# 200 OK → 기록이 있음 (본문 생략 가능)
 # 404    → 신규 업로드 필요
 curl -sI --aws-sigv4 "aws:amz:cas-default:s3" --user "$KEY_ID:$SECRET" \
   "http://localhost:8080/_api/blobs/$HASH"
 ```
 
 `HEAD` 는 존재 여부만 돌려주고, 같은 경로의 `GET` 은 blob 상세를 JSON 으로 돌려줍니다.
+
+`HEAD` 는 DB 의 기록만 보고 저장소의 파일은 확인하지 않습니다. `200` 을 받고 본문 없이 보낸 PUT 이
+`400 InvalidDigest` 이면 파일이 없는 것이니 본문을 실어 다시 보내십시오.
+
+## 해시로 저장소의 키 찾기
+
+저장소를 직접 볼 때는 키를 DB 에서 찾으십시오(이미지 `0.1.41` 이상). 지운 blob 과 같은 내용이 다시 올라오면 원래
+키 뒤에 8 자리가 붙은 새 키에 저장하므로, 해시로 만든 키가 `404` 여도 파일이 없는 것이 아닐 수 있습니다.
+
+```sql
+SELECT storage_backend_id AS backend,
+       'objects/' || substr(hash_hex, 1, 2) || '/' || substr(hash_hex, 3, 2) || '/' || substr(hash_hex, 5)
+         || CASE WHEN key_gen > 0 THEN lpad(to_hex(key_gen), 8, '0') ELSE '' END AS key
+FROM blobs WHERE hash_hex = '<해시>';
+```
+
+S3 모드의 실제 키는 앞에 `storage.s3.keyPrefix`(비워 두면 `cas/`)가 붙고, NFS 모드는 백엔드의 `mountPath` 아래 `cas/` 에 있습니다.
+`backend` 가 비어 있으면 첫 번째 백엔드입니다. 행이 없으면 지워졌거나 지우는 중인 내용입니다.
